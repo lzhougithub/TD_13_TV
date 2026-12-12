@@ -1,6 +1,36 @@
 # Changelog
 
-## LZH4 — 12 December 2026
+## LZH4 Combo fix and magenta labels — 12 December 2026
+
+[TD_3.pine](TD_3.pine) keeps its LZH4 name and existing input defaults. This update follows [the regular Countdown fix](https://github.com/lzhougithub/TD_13_TV/commit/9334a879ab940cbf1e614fbb7137892c115193f8).
+
+- **Combo cancellation.** With overlap enabled, a new Setup 9 in the same direction preserves older buy or sell Combos already at C10–C12. They keep their own qualifying close and deadline. The [overlap window](README.md#combo-overlap-and-cancellation) still applies below C10. Zero still disables all Combo overlap. Opposite Setup 9 cancellation, bar qualification, regular Countdowns and aggressive counts are unchanged.
+- **Chart markers.** C10 and C13 captions and optional setup dates now use magenta (`#FF00FF`). C10 remains text only. C13 arrows stay green for buys and red for sells. A13 stays black. Marker positions and sizes are unchanged.
+
+### DXY daily Combo
+
+On the reported TVC:DXY daily chart, the 20 November Sell Setup 9 arrived 33 bars after the 6 October Sell Setup 9. The previous 30-bar rule retired the October Combo at C11. Its C10 label stayed visible, but the sequence could no longer produce C13. The 30 November candle was 39 bars after the October setup, inside its 48-bar deadline.
+
+The updated TradingView screenshot supplied by the chart owner shows **C10 on 18 November** and **C13 with a red down arrow on 30 November**. The later C10 on 1 December and C13 on 10 December are also visible. The earlier screenshot lacked the 30 November marker.
+
+### Combo verification in LuxAlgo Vela
+
+All **80 Combo assertions** passed, covering buy and sell sequences, the 29/30-bar boundary, zero overlap, simultaneous completions, expiry and opposite setups.
+
+Vela's DXY history placed the October Combo at C7 before 18 November. It reached only C9 before the next Sell Setup 9, so the unadjusted feed did not reproduce the reported C10. A separate replay set both versions to C9 just before 18 November and kept the same Vela daily candles. Only the replay changed that starting count.
+
+| November 2026 | Previous rule | Corrected rule |
+| --- | --- | --- |
+| 18 | C10 | C10 |
+| 19 | C11 | C11 |
+| 20 | Replaced by the new Sell Setup 9 | Remains at C11 |
+| 23 | Inactive | C12 |
+| 24–27 | Inactive | Paused at C12 |
+| 30 | Inactive | **C13** |
+
+Use the [Combo audit](README.md#inspect-an-originating-setup) to trace the original setup on a matching feed.
+
+## LZH4 independent regular Countdowns — 12 December 2026
 
 [TD_3.pine](TD_3.pine) now displays **LZH4** in the chart legend. The filename, Pine v6 version and input defaults stay the same. This release updates the regular buy and sell Countdowns from [the previous LZH3 revision](https://github.com/lzhougithub/TD_13_TV/commit/d7b32bc5f429a0f9eef0c8a544b75d8a2370d081).
 
@@ -17,7 +47,7 @@ Each completed Setup 9 now gets its own count and deadline. One candle can compl
 - **History.** The script retains the latest 49 secondary labels so Combo can keep 450 labels and one temporary slot within the 500-label limit. This limit affects only the visibility of older secondary numbers.
 - **Inputs.** The 30-bar overlap setting still applies to Combo and aggressive counts. Regular Countdowns can overlap at any interval. Each can qualify through its own Setup 9 plus 48 bars by default. The input descriptions now explain both settings.
 
-The Combo calculations, audit and rendering are unchanged. Setup numbers, aggressive counts, support and resistance levels and hidden B/S signals retain their previous logic. C10 and A13 remain text only. Regular 13 and Combo C13 retain their arrows.
+This earlier regular Countdown change left Combo calculations, audit and rendering intact. Setup numbers, aggressive counts, support and resistance levels and hidden B/S signals retained their previous logic. C10 and A13 remained text only. Regular 13 and Combo C13 retained their arrows.
 
 ### Daily chart checks
 
@@ -34,4 +64,4 @@ On DXY, the 20 November close of 103.807 was below the 18 November high of 103.9
 
 Eight local algorithm tests passed, including comparison with counts reconstructed from 3,200 simulated bars. Coverage included both directions, expiry, cancellation, pauses, concurrent completions and repeated evaluation of a live candle. Source checks covered the 18 retained legacy equations and 48 native non-Combo plot styles.
 
-The Vela checks used the production indicator. The separate Pine regression scripts were not run in Vela for this release.
+The original regular Countdown checks in Vela used the production indicator. The [later Combo checks](#combo-verification-in-luxalgo-vela) also ran the separate Combo regression script.

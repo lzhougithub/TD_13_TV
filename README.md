@@ -1,8 +1,8 @@
 # TD DeMark Pine Scripts
 
-The current indicator is **[LZH4](TD_3.pine)**. Each completed Setup 9 starts its own regular Countdown. When an older Countdown reaches 13, newer counts continue on the same candle.
+**[LZH4](TD_3.pine)** tracks regular Countdowns and Combos separately. Each completed Setup 9 starts its own regular Countdown. With Combo overlap enabled, a new setup in the same direction now lets an older Combo that has printed **C10** continue towards **C13**.
 
-See the [LZH4 release notes](CHANGELOG.md) for the DXY and ARKK examples, live candle fix and validation results.
+See the [DXY example for 30 November 2026](CHANGELOG.md#dxy-daily-combo) for the missing C13 fix and the [earlier DXY and ARKK checks](CHANGELOG.md#daily-chart-checks) for regular Countdowns.
 
 | File | Chart name | Purpose |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ See the [LZH4 release notes](CHANGELOG.md) for the DXY and ARKK examples, live c
 | Rule | Regular Countdown | Combo |
 | --- | --- | --- |
 | First eligible candle | Setup 9 | Setup 1, subject to confirmation at Setup 9 |
-| Same-direction setups | Each has an independent count | The overlap window applies, with a default of 30 bars |
+| Same-direction setups | Each has an independent count | The default 30-bar window applies before C10. Zero disables Combo overlap. |
 | Last eligible candle | Setup 9 plus 48 bars by default | Setup 9 plus 48 bars by default |
 | Opposite Setup 9 | Cancels before counting | Cancels before counting |
 
@@ -23,7 +23,7 @@ See the [LZH4 release notes](CHANGELOG.md) for the DXY and ARKK examples, live c
 
 Each buy or sell setup gets a provisional Combo from setup bar 1. If the setup fails before bar 9, its provisional Combo is discarded. If it completes, that same Combo continues with its own count, last qualifying close, and deadline. An older Combo completing C13 cannot reset a newer Combo.
 
-C1–C10 retain TD_2's four strict conditions. C11–C13 only require improvement over that sequence's last qualifying close. A candle can qualify for more than one active sequence, but can advance each sequence only once.
+C1–C10 use [four strict conditions](#strict-c1-c10-rules). For C11–C13 the close must be higher for a sell or lower for a buy than that Combo's last qualifying close. An equal or less favourable close pauses the count. A candle can advance several active Combos once each.
 
 ### Regular Countdown
 
@@ -50,29 +50,35 @@ The full indicator title is **LZH_4- DeMark Time Indicator Independent Combo**.
 
 ### Chart markers
 
-- **A13:** text only for both buy and sell. The arrow colour is `na`; the black caption, font size, position, and conditions are preserved.
-- **C10:** text only, with no arrow, for both buy and sell Combos.
-- **C13:** native `plotshape` arrows, green `shape.arrowup` for buy Combos and red `shape.arrowdown` for sell Combos. Each uses the same default size as the corresponding Countdown 13 arrow. C13 captions retain their existing positions and font size, which matches C10.
+- **A13** remains black text without an arrow for both buys and sells.
+- **C10** appears in magenta (`#FF00FF`) without an arrow for both buy and sell Combos.
+- **C13** uses the same magenta text and font size as C10. Its native arrow points up in green for buys and down in red for sells, matching the corresponding Countdown 13 arrow size.
 - Each sequence gets a separate C10/C13 label, including same-bar and consecutive-bar completions. Marker tooltips show the originating setup and qualifying-candle trail.
 - Simultaneous C13s in the same direction share one native arrow on the candle while retaining their separate captions, tooltips, and counts. Each direction's arrow uses its first C13 caption's price position and resets on each bar.
 - The script retains up to 450 Combo labels. Native buy/sell C13 arrows and the four Data Window fields for per-bar buy/sell C10/C13 event totals remain available over the loaded history, beyond that label limit.
 
 ### Combo overlap and cancellation
 
-- The interval is counted in chart bars between consecutive completed setups **of the same direction**, never from an opposite-direction setup.
-- With the default overlap window of 30, a gap of 29 bars permits coexistence. A gap of 30 bars or more retires older same-direction Combos in favour of the newly completed setup. Setting the window to 0 disables Combo overlap.
-- Each confirmed Combo has a deadline at its setup-9 bar plus the countdown limit (48 by default). The deadline bar is eligible; the next bar expires it. A later setup does not extend that deadline.
-- An opposite setup 9 cancels the affected Combos before that bar can count.
-- Completed Combos stop at 13. New candidates originate only at setup 1.
-- These are this project's custom overlap rules; DeMark setup-range recycling has not been added.
+LZH4 checks for cancellation and expiry **before** a candle can advance the count. These rules apply to both buy and sell Combos, in this order.
+
+1. **Opposite Setup 9.** A completed Buy Setup 9 cancels active Sell Combos and vice versa. A partial opposite setup does not cancel them.
+2. **Expiry.** Each Combo can count through its own Setup 9 plus **Max time to complete countdown** (48 bars by default). The next bar expires it. Later setups cannot extend this deadline.
+3. **Same-direction Setup 9.** The **Max time between setups for overlapping countdowns** setting compares the gap in chart bars between consecutive Setup 9s in the same direction. The table shows what happens to each older confirmed Combo, using its count at the start of the new Setup 9 candle.
+
+| Overlap setting and gap | Below C10 | At C10, C11 or C12 |
+| --- | --- | --- |
+| Positive window, gap below the limit (e.g. 29 of 30 bars) | Continue | Continue |
+| Positive window, gap at or above the limit (e.g. 30 of 30 bars) | Replace | Continue |
+| Window set to 0, any gap | Replace | Replace |
+
+An older Combo that continues can qualify on the new Setup 9 candle itself. A replaced Combo stops permanently. Previously printed C10 labels remain visible. A Combo that reaches C13 finishes without resetting newer sequences. These are LZH4's custom rules for overlapping setups.
 
 ### Inspect an originating setup
 
-For the USO daily sell setup completed on 20 August 2026:
-
 1. Open LZH4's Inputs and enable **Show Combo audit**.
 2. Set **Direction** to **Sell**.
-3. Enter **2026-08-20** in **Setup 9 date (YYYY-MM-DD)**.
+3. For the DXY daily example, enter **2026-10-06** in **Setup 9 date (YYYY-MM-DD)**. This selects the older Combo. Choosing 20 November selects the newer one on the reported feed. For the earlier USO example, use **2026-08-20**.
+4. Check the status and qualifying closes. On a matching DXY history, look for **Completed** at C13 on 30 November. The Data Window field **Sell Combo C13 events** counts all sell completions on that candle. The audit identifies which setup produced each one.
 
 The table lists the setup's starting date, completion date, status, Combo count, and the date/close of every qualifying candle. **Include setup date on Combo markers** adds the originating date directly to C10/C13 labels. **Write selected setup audit to Pine Logs** also logs the selected sequence on the last historical bar and each live update.
 

@@ -12,7 +12,7 @@ indicator(title="LZH_4- DeMark Time Indicator Independent Combo", shorttitle="LZ
 // - A provisional sequence starts at setup 1; a failed setup discards it.
 // - Setup 9 confirms that sequence, including qualifying bars from setup 1.
 // - Same-direction setup-9 gaps strictly below MAXSETUPTIME allow overlap.
-//   At or beyond that gap, the new setup supersedes older same-side Combos.
+//   At or beyond that gap, only pre-C10 Combos are replaced unless overlap is off.
 // - Each confirmed Combo expires AFTER setup9 bar_index + MAXCOUNTDNTIME.
 //   An opposite setup 9 cancels it. New setups never renew its deadline.
 // - Each sequence has its own count and last qualifying close.
@@ -20,7 +20,7 @@ indicator(title="LZH_4- DeMark Time Indicator Independent Combo", shorttitle="LZ
 // This retains the project's custom rules, not complete DeMark range recycling.
 // Ordinary var state rolls back on live ticks; intrabar counts remain provisional.
 
-int MAXSETUPTIME = input.int(30, "Max time between setups for overlapping countdowns", minval=0, maxval=5000, tooltip="Same-direction setup-9 gaps below this number of chart bars allow overlapping Combos. At or above it, the newer setup replaces older same-side Combos. 0 disables Combo overlap. Also used by the legacy aggressive counters. Independent regular Countdowns do not use this overlap window.")
+int MAXSETUPTIME = input.int(30, "Max time between setups for overlapping countdowns", minval=0, maxval=5000, tooltip="A new same-direction setup 9 replaces older Combos below C10 when the gap is at least this many bars. C10-C12 keep their original deadlines. Set 0 to disable all Combo overlap. Also used by aggressive counters. Regular Countdowns ignore this window.")
 int MAXCOUNTDNTIME = input.int(48, "Max time to complete countdown", minval=1, maxval=5000, tooltip="A Combo can qualify through setup-9 bar + this many chart bars. It expires on the following bar. Each Combo and regular Countdown has its own deadline; regular Countdowns also expire after setup-9 bar + this many bars.")
 int MAXSIGNALDELAY = input.int(4, "Max time after a setup 9 candle for Buy/Sell signal (0-9)", minval=0, maxval=9)
 bool SHOWAUDIT = input.bool(false, "Show Combo audit", group="Combo audit")
@@ -226,7 +226,8 @@ updateCombos(array<ComboSequence> sequences, array<ComboSequence> records, int d
         else if confirmed and bar.index > seq.setupBar + duration
             discard := true
             reason := "Expired"
-        else if confirmed and replaceOlder
+        // Once C10 has printed, keep its path to C13 unless overlap is explicitly off.
+        else if confirmed and replaceOlder and (overlapWindow == 0 or seq.count < 10)
             discard := true
             reason := "Replaced outside overlap window"
         else if not confirmed
@@ -266,6 +267,7 @@ float markerAtr = ta.atr(14)
 float markerGap = math.max(nz(markerAtr, high - low) * 0.3, syminfo.mintick * 8)
 
 drawCombo(ComboSequence seq, int stack, array<label> markers) =>
+    const color captionColor = #FF00FF
     string caption = "C" + str.tostring(seq.count)
     if SHOWORIGIN
         caption += "\n" + dateText(seq.setupTime)
@@ -274,13 +276,13 @@ drawCombo(ComboSequence seq, int stack, array<label> markers) =>
     if seq.count == 13 and seq.direction == 1
         // The native sell C13 arrow is plotted globally; retain every sequence's
         // separate caption and tooltip, at the same font size as C10.
-        label textMark = label.new(bar_index, markerY, caption + "\n", xloc=xloc.bar_index, yloc=yloc.price, style=label.style_label_down, color=color.new(color.red, 100), textcolor=color.black, size=size.small, tooltip=sequenceText(seq))
+        label textMark = label.new(bar_index, markerY, caption + "\n", xloc=xloc.bar_index, yloc=yloc.price, style=label.style_label_down, color=color.new(color.red, 100), textcolor=captionColor, size=size.small, tooltip=sequenceText(seq))
         markers.push(textMark)
     else
         string markerStyle = seq.count == 10 ? label.style_none : label.style_arrowup
         // Preserve the buy C13 caption's placement; its native arrow is plotted below.
         color markerColor = seq.count == 13 ? na : seq.direction == 1 ? color.red : color.green
-        label mark = label.new(bar_index, markerY, caption, xloc=xloc.bar_index, yloc=yloc.price, style=markerStyle, color=markerColor, textcolor=color.black, size=size.small, tooltip=sequenceText(seq))
+        label mark = label.new(bar_index, markerY, caption, xloc=xloc.bar_index, yloc=yloc.price, style=markerStyle, color=markerColor, textcolor=captionColor, size=size.small, tooltip=sequenceText(seq))
         markers.push(mark)
     // Each sequence milestone now contributes one label.
     while markers.size() > 450
