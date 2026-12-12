@@ -2,7 +2,9 @@
 
 **[LZH4](TD_3.pine)** tracks regular Countdowns and Combos separately. Each completed Setup 9 starts its own regular Countdown. With Combo overlap enabled, a new setup in the same direction now lets an older Combo that has printed **C10** continue towards **C13**.
 
-See the [DXY example for 30 November 2026](CHANGELOG.md#dxy-daily-combo) for the missing C13 fix and the [earlier DXY and ARKK checks](CHANGELOG.md#daily-chart-checks) for regular Countdowns.
+If Combo dates appear a day early or tooltip entries run together, see the [LuxAlgo Vela settings](#luxalgo-vela-compatibility) and [QQQ test results](CHANGELOG.md#qqq-daily-verification). Both options default to off.
+
+Earlier examples cover the [DXY C13 on 30 November 2026](CHANGELOG.md#dxy-daily-combo) and [overlapping DXY and ARKK regular Countdowns](CHANGELOG.md#daily-chart-checks).
 
 | File | Chart name | Purpose |
 | --- | --- | --- |
@@ -38,6 +40,25 @@ The highest count keeps its existing plot, Style settings and 13 arrow. Other di
 1. In [LuxAlgo Vela](https://vela.luxalgo.com/), open the Pine Editor and load the full contents of [TD_3.pine](TD_3.pine).
 2. Apply the indicator and check that **LZH4** appears in the chart legend. If you already have an older version on the chart, hide it to avoid duplicate markers.
 3. Use daily candles with the default settings. Compare DXY and ARKK with the [dated chart observations](CHANGELOG.md#daily-chart-checks). Use the same feed and load enough history to include both setups.
+
+### LuxAlgo Vela compatibility
+
+Open **LZH4 → Inputs → LuxAlgo Vela compatibility**. The switches work independently. Leave both off in TradingView for exchange dates and standard multiline tooltips. In Vela, enable each option only if you see the corresponding issue. The script uses the selected settings on any platform.
+
+| Setting | When to enable it in Vela | Effect |
+| --- | --- | --- |
+| **Use UTC for midnight daily bars** | A 1D feed stamps its candles at 00:00 UTC and the Combo dates appear a day early. | Uses the UTC date for those candles in tooltips, setup labels, audit lookups and logs. Other timestamps and timeframes retain exchange time. |
+| **Group Combo tooltip rows** | The hover pop-up runs the entries together. | Keeps each count, date and price together in C10 and C13 tooltips. Wrapping depends on the space available in the pop-up. |
+
+Switching the date setting also changes the date used to find a setup in the audit. If an existing filter stops matching, re-enter the **Setup 9** date shown in the tooltip using `YYYY-MM-DD` and ordinary hyphens. Grouping affects the hover text only. Both options preserve qualifying candles, prices and marker positions.
+
+#### Check the QQQ Buy Combo
+
+1. Open **NASDAQ:QQQ** on **1D** in Vela. Load history from before 8 October 2026 and enable both switches.
+2. Hover over the magenta **C10 on 5 November 2026**. Check that each entry stays together, from **C1 on 8 October at 747.57** through **C10 on 5 November at 647.77**.
+3. Enable **Show Combo audit**, choose **Buy** and enter **2026-10-20** for **Setup 9 date**. Check the C10 row against the tooltip. The audit can include later counts because it follows the sequence beyond the C10 candle.
+
+To restore the original display, turn both switches off. The [four combinations tested in Vela](CHANGELOG.md#qqq-daily-verification) show how each one affects this example.
 
 ### Optional TradingView installation
 

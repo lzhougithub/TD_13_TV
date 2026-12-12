@@ -25,7 +25,7 @@ int MAXCOUNTDNTIME = input.int(48, "Max time to complete countdown", minval=1, m
 int MAXSIGNALDELAY = input.int(4, "Max time after a setup 9 candle for Buy/Sell signal (0-9)", minval=0, maxval=9)
 bool SHOWAUDIT = input.bool(false, "Show Combo audit", group="Combo audit")
 string AUDITSIDE = input.string("Sell", "Direction", options=["Buy", "Sell"], group="Combo audit")
-string AUDITDATE = input.string("", "Setup 9 date (YYYY-MM-DD)", group="Combo audit", tooltip="Example: 2026-08-20. Uses the symbol's exchange timezone. Blank selects the latest completed setup for the chosen direction. The most recent 100 retired sequences are retained.")
+string AUDITDATE = input.string("", "Setup 9 date (YYYY-MM-DD)", group="Combo audit", tooltip="Use the setup date shown on the Combo marker. Dates use exchange time unless the Vela daily UTC option applies. Blank selects the latest completed setup for the chosen direction. The most recent 100 retired sequences are retained.")
 bool LOGAUDIT = input.bool(false, "Write selected setup audit to Pine Logs", group="Combo audit", tooltip="Logs the selected sequence on the last historical bar and each live update. Set an explicit setup date to inspect an older sequence.")
 bool SHOWORIGIN = input.bool(false, "Include setup date on Combo markers", group="Combo audit")
 
@@ -165,6 +165,9 @@ int buyCountdownMarker = stackCountdownMarkers(buyCountdownEvents, countdownExtr
 int sellCountdownMarker = stackCountdownMarkers(sellCountdownEvents, countdownExtraMarkers, countdownExtraGap)
 
 // Independent Combo state. Direction: -1 = buy, +1 = sell.
+bool VELA_DAILY_UTC = input.bool(false, "Use UTC for midnight daily bars", group="LuxAlgo Vela compatibility", tooltip="Use the UTC calendar date for 1D bars stamped at 00:00 UTC. Applies to Combo tooltips, setup dates, audit lookup and logs. All other bars use exchange time. Leave off in TradingView.", display=display.none)
+bool VELA_GROUP_ROWS = input.bool(false, "Group Combo tooltip rows", group="LuxAlgo Vela compatibility", tooltip="Keep each count, date and close together when Vela collapses line breaks. Only changes C10 and C13 tooltips. Leave off in TradingView.", display=display.none)
+
 type ComboSequence
     int direction
     int startBar
@@ -191,11 +194,31 @@ type ComboBar
     float lowTwoBack
 
 dateText(int stamp) =>
-    na(stamp) ? "pending" : str.format_time(stamp, "yyyy-MM-dd", syminfo.timezone)
+    // Some daily feeds use midnight UTC as a calendar date, not a session open.
+    if na(stamp)
+        "pending"
+    else if VELA_DAILY_UTC and timeframe.isdaily and timeframe.multiplier == 1 and stamp % 86400000 == 0
+        str.format_time(stamp, "yyyy-MM-dd", "UTC")
+    else
+        str.format_time(stamp, "yyyy-MM-dd", syminfo.timezone)
 
 sequenceText(ComboSequence seq) =>
     string side = seq.direction == 1 ? "Sell" : "Buy"
     side + " Combo | setup 1: " + dateText(seq.startTime) + " | setup 9: " + dateText(seq.setupTime) + "\n" + seq.state + " | C" + str.tostring(seq.count) + "\n" + seq.trail
+
+comboTooltip(ComboSequence seq) =>
+    if not VELA_GROUP_ROWS
+        sequenceText(seq)
+    else
+        // Vela collapses newlines to spaces. Keep each entry intact with
+        // non-breaking spaces (U+00A0) and non-breaking hyphens (U+2011).
+        const string nbsp = " "
+        string gap = str.repeat(nbsp, 5)
+        string title = (seq.direction == 1 ? "Sell" : "Buy") + " Combo | C" + str.tostring(seq.count) + " | " + seq.state
+        string setups = "Setup 1: " + dateText(seq.startTime) + " | Setup 9: " + dateText(seq.setupTime)
+        string header = str.replace_all(title + "\n" + setups, " ", nbsp)
+        string rows = str.replace_all(seq.trail, "  ", gap)
+        str.replace_all(header + "\n" + rows, "-", "‑")
 
 retireSequence(array<ComboSequence> records, ComboSequence seq, string reason, int stamp) =>
     seq.state := reason
@@ -276,13 +299,13 @@ drawCombo(ComboSequence seq, int stack, array<label> markers) =>
     if seq.count == 13 and seq.direction == 1
         // The native sell C13 arrow is plotted globally; retain every sequence's
         // separate caption and tooltip, at the same font size as C10.
-        label textMark = label.new(bar_index, markerY, caption + "\n", xloc=xloc.bar_index, yloc=yloc.price, style=label.style_label_down, color=color.new(color.red, 100), textcolor=captionColor, size=size.small, tooltip=sequenceText(seq))
+        label textMark = label.new(bar_index, markerY, caption + "\n", xloc=xloc.bar_index, yloc=yloc.price, style=label.style_label_down, color=color.new(color.red, 100), textcolor=captionColor, size=size.small, tooltip=comboTooltip(seq))
         markers.push(textMark)
     else
         string markerStyle = seq.count == 10 ? label.style_none : label.style_arrowup
         // Preserve the buy C13 caption's placement; its native arrow is plotted below.
         color markerColor = seq.count == 13 ? na : seq.direction == 1 ? color.red : color.green
-        label mark = label.new(bar_index, markerY, caption, xloc=xloc.bar_index, yloc=yloc.price, style=markerStyle, color=markerColor, textcolor=captionColor, size=size.small, tooltip=sequenceText(seq))
+        label mark = label.new(bar_index, markerY, caption, xloc=xloc.bar_index, yloc=yloc.price, style=markerStyle, color=markerColor, textcolor=captionColor, size=size.small, tooltip=comboTooltip(seq))
         markers.push(mark)
     // Each sequence milestone now contributes one label.
     while markers.size() > 450

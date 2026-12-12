@@ -1,5 +1,27 @@
 # Changelog
 
+## LZH4 compatibility options for LuxAlgo Vela — 12 December 2026
+
+[TD_3.pine](TD_3.pine) adds two independent [display settings](README.md#luxalgo-vela-compatibility). Both default to off, preserving the exchange-time dates and multiline tooltip text from [the previous version](https://github.com/lzhougithub/TD_13_TV/commit/6b8a90ca07ace3ac02914de353d4b2f49cfb95e3). The update leaves setup qualification, Countdown and Combo calculations, cancellation, colours and arrows unchanged.
+
+### Why dates and rows changed
+
+- **Use UTC for midnight daily bars** fixes a date mismatch on feeds such as QQQ in Vela. Vela stamped the 8 October daily bar at 00:00 UTC. Formatting that timestamp in New York produced 20:00 on 7 October. With the switch on, `dateText()` uses the UTC calendar date only for 1D bars stamped exactly at midnight UTC. Other bars keep exchange time. Combo tooltips, optional marker dates, audit filters, audit tables and log dates use the same rule.
+- **Group Combo tooltip rows** addresses Vela collapsing line breaks into spaces. For buy and sell C10 and C13 markers, `comboTooltip()` uses non-breaking spaces and hyphens to keep each count, date and close together. The pop-up width controls wrapping. The audit table and Pine Logs keep their existing layout.
+
+### QQQ daily verification
+
+All four settings were checked in LuxAlgo Vela on **NASDAQ:QQQ, 1D**, using the **5 November 2026 Buy C10**. Dates below are the dates printed in the tooltip. The chart marker stayed on 5 November in every case.
+
+| UTC dates | Group rows | C1 | Setup 9 | C10 | Tooltip result |
+| --- | --- | --- | --- | --- | --- |
+| Off | Off | 7 Oct | 19 Oct | 4 Nov | Original text reproduced exactly |
+| On | Off | 8 Oct | 20 Oct | 5 Nov | Dates corrected, entries still ran together |
+| Off | On | 7 Oct | 19 Oct | 4 Nov | One entry per row, original dates |
+| On | On | 8 Oct | 20 Oct | 5 Nov | Correct dates and one entry per row |
+
+All ten closing prices matched across the four checks. With both options enabled, the Buy audit for **2026-10-20** confirmed **C1 at 747.57** and **C10 at 647.77** on the corrected dates. See the [QQQ walkthrough](README.md#check-the-qqq-buy-combo) to repeat the check. Runtime testing for this update was limited to Vela.
+
 ## LZH4 Combo fix and magenta labels — 12 December 2026
 
 [TD_3.pine](TD_3.pine) keeps its LZH4 name and existing input defaults. This update follows [the regular Countdown fix](https://github.com/lzhougithub/TD_13_TV/commit/9334a879ab940cbf1e614fbb7137892c115193f8).
