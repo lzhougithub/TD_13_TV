@@ -1,7 +1,7 @@
 //@version=6
-indicator(title="LZH_3- DeMark Time Indicator Independent Combo", shorttitle="LZH3", overlay=true, max_labels_count=500)
+indicator(title="LZH_4- DeMark Time Indicator Independent Combo", shorttitle="LZH4", overlay=true, max_labels_count=500)
 
-// TD_3: independent strict Combo sequences, derived from TD_2.pine.
+// TD_3: independent regular Countdown and strict Combo sequences, derived from TD_2.pine.
 // Original authors: Jan Willem De Korver, Roger Pid, and GemsLove7.
 // Original references and attribution:
 // http://practicaltechnicalanalysis.blogspot.com.es/2013/01/tom-demark-sequential.html?m=1
@@ -20,8 +20,8 @@ indicator(title="LZH_3- DeMark Time Indicator Independent Combo", shorttitle="LZ
 // This retains the project's custom rules, not complete DeMark range recycling.
 // Ordinary var state rolls back on live ticks; intrabar counts remain provisional.
 
-int MAXSETUPTIME = input.int(30, "Max time between setups for overlapping countdowns", minval=0, maxval=5000, tooltip="Same-direction setup-9 gaps below this number of chart bars allow overlapping Combos. At or above it, the newer setup replaces older same-side Combos. 0 disables Combo overlap. Also used by the legacy Sequential/aggressive counters.")
-int MAXCOUNTDNTIME = input.int(48, "Max time to complete countdown", minval=1, maxval=5000, tooltip="A Combo can qualify through setup-9 bar + this many chart bars. It expires on the following bar. Each Combo has its own deadline.")
+int MAXSETUPTIME = input.int(30, "Max time between setups for overlapping countdowns", minval=0, maxval=5000, tooltip="Same-direction setup-9 gaps below this number of chart bars allow overlapping Combos. At or above it, the newer setup replaces older same-side Combos. 0 disables Combo overlap. Also used by the legacy aggressive counters. Independent regular Countdowns do not use this overlap window.")
+int MAXCOUNTDNTIME = input.int(48, "Max time to complete countdown", minval=1, maxval=5000, tooltip="A Combo can qualify through setup-9 bar + this many chart bars. It expires on the following bar. Each Combo and regular Countdown has its own deadline; regular Countdowns also expire after setup-9 bar + this many bars.")
 int MAXSIGNALDELAY = input.int(4, "Max time after a setup 9 candle for Buy/Sell signal (0-9)", minval=0, maxval=9)
 bool SHOWAUDIT = input.bool(false, "Show Combo audit", group="Combo audit")
 string AUDITSIDE = input.string("Sell", "Direction", options=["Buy", "Sell"], group="Combo audit")
@@ -30,7 +30,7 @@ bool LOGAUDIT = input.bool(false, "Write selected setup audit to Pine Logs", gro
 bool SHOWORIGIN = input.bool(false, "Include setup date on Combo markers", group="Combo audit")
 
 // Explicit declarations replace Pine v2 self-referencing declarations.
-// Non-Combo equations below retain TD_2's ordering and historical references.
+// Setup, signal and aggressive equations retain TD_2's historical references.
 var int buySetup = na
 var int sellSetup = na
 var float buyTrend = na
@@ -41,16 +41,10 @@ var bool isBuyPlotted = false
 var bool buySignal = false
 var bool isSellPlotted = false
 var bool sellSignal = false
-var int buyCntLimit = na
-var int buyCnt = na
-var int nestedBuy = na
 var int buySetupLimit = na
 var int buyAggCntLimit = na
 var int buyAggCnt = na
 var int nestedBuyAgg = na
-var int sellCntLimit = na
-var int sellCnt = na
-var int nestedSell = na
 var int sellSetupLimit = na
 var int sellAggCntLimit = na
 var int sellAggCnt = na
@@ -75,10 +69,7 @@ buySignal := nz(buySetup[MAXSIGNALDELAY])>9-MAXSIGNALDELAY and close>nz(high[1])
 isSellPlotted := nz(sellSetup)==9?false:sellSignal[1]==true or isSellPlotted[1]==true?true:nz(sellSetup[MAXSIGNALDELAY+1])==9?true:false // init
 sellSignal := nz(sellSetup[MAXSIGNALDELAY])>9-MAXSIGNALDELAY and close<nz(low[1]) and nz(close[1])<nz(open[1]) and nz(close)<nz(open) and not isSellPlotted
 
-//Buy countdown
-buyCntLimit := buySetup==9?1:buyCntLimit[1]>0?buyCntLimit[1]>MAXCOUNTDNTIME or sellSetup==9 or (buyCnt[1]==13 and nestedBuy[1]<=1)?0:nz(buyCntLimit[1])+1:0
-buyCnt := buyCntLimit>0 and close<=low[2]?buyCnt[1]==13?nestedBuy[1]>1?nestedBuy[1]:0:nz(buyCnt[1])+1:buyCntLimit>0?buyCnt[1]:0
-nestedBuy := buySetup==9?buyCnt[1]>0 and buyCnt[1]<13 and buySetupLimit[1]<MAXSETUPTIME?nestedBuy[1]<=1?14-nz(buyCnt[1]):nz(nestedBuy[1]):0:nz(nestedBuy[1])==0 or (buyCnt[1]==13 and buyCnt!=13)?0:nz(nestedBuy[1])
+// Setup timers are retained solely for the unchanged aggressive counters.
 buySetupLimit := buySetup==9?1:buySetupLimit[1]>0?nz(buySetupLimit[1])+1:0
 
 //Aggressive buy countdown, compare low<=low[2] starting with the 9 candle
@@ -86,10 +77,6 @@ buyAggCntLimit := buySetup==9?1:buyAggCntLimit[1]>0?buyAggCntLimit[1]>MAXCOUNTDN
 buyAggCnt := buyAggCntLimit>0 and low<=low[2]?buyAggCnt[1]==13?nestedBuyAgg[1]>1?nestedBuyAgg[1]:0:nz(buyAggCnt[1])+1:buyAggCntLimit>0?buyAggCnt[1]:0
 nestedBuyAgg := buySetup==9?buyAggCnt[1]>0 and buyAggCnt[1]<13 and buySetupLimit[1]<MAXSETUPTIME?nestedBuyAgg[1]<=1?14-nz(buyAggCnt[1]):nz(nestedBuyAgg[1]):0:nz(nestedBuyAgg[1])==0 or (buyAggCnt[1]==13 and buyAggCnt!=13)?0:nz(nestedBuyAgg[1])
 
-//Sell countdown
-sellCntLimit := sellSetup==9?1:sellCntLimit[1]>0?sellCntLimit[1]>MAXCOUNTDNTIME or buySetup==9 or (sellCnt[1]==13 and nestedSell[1]<=1)?0:nz(sellCntLimit[1])+1:0
-sellCnt := sellCntLimit>0 and close>=high[2]?sellCnt[1]==13?nestedSell[1]>1?nestedSell[1]:0:nz(sellCnt[1])+1:sellCntLimit>0?sellCnt[1]:0
-nestedSell := sellSetup==9?sellCnt[1]>0 and sellCnt[1]<13 and sellSetupLimit[1]<MAXSETUPTIME?nestedSell[1]<=1?14-nz(sellCnt[1]):nz(nestedSell[1]):0:nz(nestedSell[1])==0 or (sellCnt[1]==13 and sellCnt!=13)?0:nz(nestedSell[1])
 sellSetupLimit := sellSetup==9?1:sellSetupLimit[1]>0?nz(sellSetupLimit[1])+1:0
 
 //Aggressive sell countdown, compare high>=high[2] starting with the 9 candle
@@ -97,6 +84,85 @@ sellAggCntLimit := sellSetup==9?1:sellAggCntLimit[1]>0?sellAggCntLimit[1]>MAXCOU
 sellAggCnt := sellAggCntLimit>0 and high>=high[2]?sellAggCnt[1]==13?nestedSellAgg[1]>1?nestedSellAgg[1]:0:nz(sellAggCnt[1])+1:sellAggCntLimit>0?sellAggCnt[1]:0
 nestedSellAgg := sellSetup==9?sellAggCnt[1]>0 and sellAggCnt[1]<13 and sellSetupLimit[1]<MAXSETUPTIME?nestedSellAgg[1]<=1?14-nz(sellAggCnt[1]):nz(nestedSellAgg[1]):0:nz(nestedSellAgg[1])==0 or (sellAggCnt[1]==13 and sellAggCnt!=13)?0:nz(nestedSellAgg[1])
 
+
+// Independent regular Countdown engine. Direction: -1 = buy, +1 = sell.
+// Every completed setup starts its own count, regardless of MAXSETUPTIME.
+// Opposite setup 9 cancels before qualification. Deadline bar is eligible.
+// Ordinary var arrays roll back on live ticks; no intrabar accumulation.
+type RegularCountdown
+    int setupBar
+    int count = 0
+
+updateCountdowns(array<RegularCountdown> sequences, int direction, int setup, int oppositeSetup, int index, float closePrice, float highTwoBack, float lowTwoBack, int duration) =>
+    array<int> events = array.new_int(14, 0)
+    if oppositeSetup == 9
+        sequences.clear()
+    else
+        if setup == 9
+            sequences.push(RegularCountdown.new(index))
+        bool qualifies = direction == 1 ? closePrice >= highTwoBack : closePrice <= lowTwoBack
+        int i = 0
+        while i < sequences.size()
+            // Replace records rather than mutating shared objects in place.
+            // This also preserves a host's shallow prior-bar array snapshot.
+            RegularCountdown seq = sequences.get(i).copy()
+            bool remove = index > seq.setupBar + duration
+            if not remove and qualifies
+                seq.count += 1
+                events.set(seq.count, events.get(seq.count) + 1)
+                remove := seq.count == 13
+            if remove
+                sequences.remove(i)
+            else
+                sequences.set(i, seq)
+                i += 1
+    events
+// End independent regular Countdown engine.
+
+var array<RegularCountdown> buyCountdowns = array.new<RegularCountdown>()
+var array<RegularCountdown> sellCountdowns = array.new<RegularCountdown>()
+// Explicit prior-bar snapshots make live re-evaluation idempotent even in
+// compatible hosts that retain mutable arrays between ticks. Record updates
+// replace objects, so shallow array copies cannot mutate the saved baseline.
+var array<RegularCountdown> buyCountdownBase = array.new<RegularCountdown>()
+var array<RegularCountdown> sellCountdownBase = array.new<RegularCountdown>()
+var int countdownBaseBar = na
+if na(countdownBaseBar) or countdownBaseBar != bar_index
+    buyCountdownBase := buyCountdowns.copy()
+    sellCountdownBase := sellCountdowns.copy()
+    countdownBaseBar := bar_index
+buyCountdowns := buyCountdownBase.copy()
+sellCountdowns := sellCountdownBase.copy()
+array<int> buyCountdownEvents = updateCountdowns(buyCountdowns, -1, buySetup, sellSetup, bar_index, close, high[2], low[2], MAXCOUNTDNTIME)
+array<int> sellCountdownEvents = updateCountdowns(sellCountdowns, 1, sellSetup, buySetup, bar_index, close, high[2], low[2], MAXCOUNTDNTIME)
+
+// Keep existing native plots (including user Style settings) for the highest
+// count on a candle. Stack additional distinct counts underneath as text only.
+// Equal counts share a marker, but every sequence is counted in the event array.
+// Keep 49 extra labels, leaving one spare slot for Combo's create-then-prune
+// workflow. This prevents global label GC from deleting a retained Combo label.
+var array<label> countdownExtraMarkers = array.new<label>()
+// Price-based spacing also works in renderers that collapse blank label lines.
+float countdownExtraAtr = ta.atr(14)
+float countdownExtraGap = math.max(nz(countdownExtraAtr, high - low) * 0.5, syminfo.mintick * 8)
+stackCountdownMarkers(array<int> events, array<label> markers, float gap) =>
+    int primary = 0
+    for n = 1 to 13
+        if events.get(n) > 0
+            primary := n
+    int row = 1
+    for offset = 0 to 11
+        int n = 12 - offset
+        if n < primary and events.get(n) > 0
+            if markers.size() >= 49
+                label.delete(markers.shift())
+            float markerY = low - gap * (row + (primary == 13 ? 2 : 1))
+            label mark = label.new(bar_index, markerY, str.tostring(n), yloc=yloc.price, style=label.style_none, textcolor=color.blue, size=size.small, tooltip="Independent regular Countdown " + str.tostring(n) + " | sequences: " + str.tostring(events.get(n)))
+            markers.push(mark)
+            row += 1
+    primary
+int buyCountdownMarker = stackCountdownMarkers(buyCountdownEvents, countdownExtraMarkers, countdownExtraGap)
+int sellCountdownMarker = stackCountdownMarkers(sellCountdownEvents, countdownExtraMarkers, countdownExtraGap)
 
 // Independent Combo state. Direction: -1 = buy, +1 = sell.
 type ComboSequence
@@ -349,35 +415,35 @@ plotchar(sellSetup==8, title='Sell Setup 8', char='8', color=color.green)
 plotshape(sellSetup==9, title='Sell Setup 9', text='9', textcolor=color.green, style=shape.arrowdown, color=color.red)
 
 //Plot buy countdown
-plotchar(buyCnt==1 and buyCnt[1]!=1?true:false, title='Buy Countdown 1', char='', text='1', location=location.belowbar, color=color.red)
-plotchar(buyCnt==2 and buyCnt[1]!=2?true:false, title='Buy Countdown 2', char='', text='2', location=location.belowbar, color=color.red)
-plotchar(buyCnt==3 and buyCnt[1]!=3?true:false, title='Buy Countdown 3', char='', text='3', location=location.belowbar, color=color.red)
-plotchar(buyCnt==4 and buyCnt[1]!=4?true:false, title='Buy Countdown 4', char='', text='4', location=location.belowbar, color=color.red)
-plotchar(buyCnt==5 and buyCnt[1]!=5?true:false, title='Buy Countdown 5', char='', text='5', location=location.belowbar, color=color.red)
-plotchar(buyCnt==6 and buyCnt[1]!=6?true:false, title='Buy Countdown 6', char='', text='6', location=location.belowbar, color=color.red)
-plotchar(buyCnt==7 and buyCnt[1]!=7?true:false, title='Buy Countdown 7', char='', text='7', location=location.belowbar, color=color.red)
-plotchar(buyCnt==8 and buyCnt[1]!=8?true:false, title='Buy Countdown 8', char='', text='8', location=location.belowbar, color=color.red)
-plotchar(buyCnt==9 and buyCnt[1]!=9?true:false, title='Buy Countdown 9', char='', text='9', location=location.belowbar, color=color.red)
-plotchar(buyCnt==10 and buyCnt[1]!=10?true:false, title='Buy Countdown 10', char='', text='10', location=location.belowbar, color=color.red)
-plotchar(buyCnt==11 and buyCnt[1]!=11?true:false, title='Buy Countdown 11', char='', text='11', location=location.belowbar, color=color.red)
-plotchar(buyCnt==12 and buyCnt[1]!=12?true:false, title='Buy Countdown 12', char='', text='12', location=location.belowbar, color=color.red)
-plotshape(buyCnt==13 and buyCnt[1]!=13?true:false, title='Buy Countdown 13', text='\n13', textcolor=color.red, location=location.belowbar, style=shape.arrowup, color=color.green)
+plotchar(buyCountdownMarker == 1, title='Buy Countdown 1', char='', text='1', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 2, title='Buy Countdown 2', char='', text='2', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 3, title='Buy Countdown 3', char='', text='3', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 4, title='Buy Countdown 4', char='', text='4', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 5, title='Buy Countdown 5', char='', text='5', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 6, title='Buy Countdown 6', char='', text='6', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 7, title='Buy Countdown 7', char='', text='7', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 8, title='Buy Countdown 8', char='', text='8', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 9, title='Buy Countdown 9', char='', text='9', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 10, title='Buy Countdown 10', char='', text='10', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 11, title='Buy Countdown 11', char='', text='11', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 12, title='Buy Countdown 12', char='', text='12', location=location.belowbar, color=color.red)
+plotshape(buyCountdownMarker == 13, title='Buy Countdown 13', text='\n13', textcolor=color.red, location=location.belowbar, style=shape.arrowup, color=color.green)
 //Plot aggressive buy countdown when == 13
 plotshape(buyAggCnt==13 and buyAggCnt[1]!=13?true:false, text='A13', title='Aggressive 13 Buy', textcolor=color.black, location=location.belowbar, style=shape.arrowup, color=na)
 
 //Plot sell countdown
-plotchar(sellCnt==1 and sellCnt[1]!=1?true:false, title='Sell Countdown 1', char='', text='1', location=location.belowbar, color=color.green)
-plotchar(sellCnt==2 and sellCnt[1]!=2?true:false, title='Sell Countdown 2', char='', text='2', location=location.belowbar, color=color.green)
-plotchar(sellCnt==3 and sellCnt[1]!=3?true:false, title='Sell Countdown 3', char='', text='3', location=location.belowbar, color=color.green)
-plotchar(sellCnt==4 and sellCnt[1]!=4?true:false, title='Sell Countdown 4', char='', text='4', location=location.belowbar, color=color.green)
-plotchar(sellCnt==5 and sellCnt[1]!=5?true:false, title='Sell Countdown 5', char='', text='5', location=location.belowbar, color=color.green)
-plotchar(sellCnt==6 and sellCnt[1]!=6?true:false, title='Sell Countdown 6', char='', text='6', location=location.belowbar, color=color.green)
-plotchar(sellCnt==7 and sellCnt[1]!=7?true:false, title='Sell Countdown 7', char='', text='7', location=location.belowbar, color=color.green)
-plotchar(sellCnt==8 and sellCnt[1]!=8?true:false, title='Sell Countdown 8', char='', text='8', location=location.belowbar, color=color.green)
-plotchar(sellCnt==9 and sellCnt[1]!=9?true:false, title='Sell Countdown 9', char='', text='9', location=location.belowbar, color=color.green)
-plotchar(sellCnt==10 and sellCnt[1]!=10?true:false, title='Sell Countdown 10', char='', text='10', location=location.belowbar, color=color.green)
-plotchar(sellCnt==11 and sellCnt[1]!=11?true:false, title='Sell Countdown 11', char='', text='11', location=location.belowbar, color=color.green)
-plotchar(sellCnt==12 and sellCnt[1]!=12?true:false, title='Sell Countdown 12', char='', text='12', location=location.belowbar, color=color.green)
-plotshape(sellCnt==13 and sellCnt[1]!=13?true:false, title='Sell Countdown 13', text='\n13', textcolor=color.green, location=location.belowbar, style=shape.arrowdown, color=color.red)
+plotchar(sellCountdownMarker == 1, title='Sell Countdown 1', char='', text='1', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 2, title='Sell Countdown 2', char='', text='2', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 3, title='Sell Countdown 3', char='', text='3', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 4, title='Sell Countdown 4', char='', text='4', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 5, title='Sell Countdown 5', char='', text='5', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 6, title='Sell Countdown 6', char='', text='6', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 7, title='Sell Countdown 7', char='', text='7', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 8, title='Sell Countdown 8', char='', text='8', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 9, title='Sell Countdown 9', char='', text='9', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 10, title='Sell Countdown 10', char='', text='10', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 11, title='Sell Countdown 11', char='', text='11', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 12, title='Sell Countdown 12', char='', text='12', location=location.belowbar, color=color.green)
+plotshape(sellCountdownMarker == 13, title='Sell Countdown 13', text='\n13', textcolor=color.green, location=location.belowbar, style=shape.arrowdown, color=color.red)
 //Plot aggressive sell countdown when == 13
 plotshape(sellAggCnt==13 and sellAggCnt[1]!=13?true:false, text='A13', title='Aggressive 13 Sell', textcolor=color.black, location=location.belowbar, style=shape.arrowdown, color=na)

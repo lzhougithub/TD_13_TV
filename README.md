@@ -1,27 +1,52 @@
 # TD DeMark Pine Scripts
 
-This repository contains three TradingView Pine indicators:
+The current indicator is **[LZH4](TD_3.pine)**. Each completed Setup 9 starts its own regular Countdown. When an older Countdown reaches 13, newer counts continue on the same candle.
 
-- [TD_3.pine](TD_3.pine): the current Pine v6 version, with independent overlapping Combo counts and text-only C10 markers. Its chart name is **LZH3**.
-- [TD_2.pine](TD_2.pine): the Pine v2 LZH version with stricter TD Combo rules and additional C10 markers.
-- [TD.pine](TD.pine): the original Pine v2 indicator with simplified TD Combo counting.
+See the [LZH4 release notes](CHANGELOG.md) for the DXY and ARKK examples, live candle fix and validation results.
 
-## TD_3: independent Combo counts
+| File | Chart name | Purpose |
+| --- | --- | --- |
+| [TD_3.pine](TD_3.pine) | LZH4 | Current Pine v6 indicator with independent regular and Combo counts |
+| [TD_2.pine](TD_2.pine) | LZH | Pine v2 reference with stricter Combo rules and C10 markers |
+| [TD.pine](TD.pine) | TBX-DI | Original Pine v2 reference with simplified Combo rules |
+
+## How LZH4 counts candles
+
+| Rule | Regular Countdown | Combo |
+| --- | --- | --- |
+| First eligible candle | Setup 9 | Setup 1, subject to confirmation at Setup 9 |
+| Same-direction setups | Each has an independent count | The overlap window applies, with a default of 30 bars |
+| Last eligible candle | Setup 9 plus 48 bars by default | Setup 9 plus 48 bars by default |
+| Opposite Setup 9 | Cancels before counting | Cancels before counting |
+
+### Combo
 
 Each buy or sell setup gets a provisional Combo from setup bar 1. If the setup fails before bar 9, its provisional Combo is discarded. If it completes, that same Combo continues with its own count, last qualifying close, and deadline. An older Combo completing C13 cannot reset a newer Combo.
 
 C1–C10 retain TD_2's four strict conditions. C11–C13 only require improvement over that sequence's last qualifying close. A candle can qualify for more than one active sequence, but can advance each sequence only once.
 
-The 24 non-Combo equations are preserved, apart from the declarations, reassignment syntax, and colour namespaces required by Pine v6. The two B/S display calls are commented out, so capital B and S are hidden while their internal calculations remain. The other 48 non-Combo plot calls remain active, including setups, Sequential/aggressive countdowns, and levels. Only the two A13 arrow colours are hidden; their black text and calculations are preserved.
+### Regular Countdown
 
-### Install in TradingView
+Buy candles qualify when `close <= low[2]`. Sell candles qualify when `close >= high[2]`. The comparison uses the low or high two bars earlier. Equality qualifies. Setup 9 can count as 1 immediately. A candle that fails the test pauses the count. The same rule applies through 13.
+
+Each sequence stops at 13 or expires after its own deadline. A later setup cannot extend that deadline. The **Max time between setups for overlapping countdowns** input still affects Combo and aggressive counts. It has no effect on regular Countdowns.
+
+The highest count keeps its existing plot, Style settings and 13 arrow. Other distinct counts appear in blue below it. Equal counts share a marker. The script keeps the latest 49 extra labels. Older secondary labels can disappear while the original primary plots and calculations remain available. Custom plot colours do not affect the blue labels.
+
+### Check the indicator in LuxAlgo Vela
+
+1. In [LuxAlgo Vela](https://vela.luxalgo.com/), open the Pine Editor and load the full contents of [TD_3.pine](TD_3.pine).
+2. Apply the indicator and check that **LZH4** appears in the chart legend. If you already have an older version on the chart, hide it to avoid duplicate markers.
+3. Use daily candles with the default settings. Compare DXY and ARKK with the [dated chart observations](CHANGELOG.md#daily-chart-checks). Use the same feed and load enough history to include both setups.
+
+### Optional TradingView installation
 
 1. Open [TD_3.pine](TD_3.pine) and copy its full contents into TradingView's Pine Editor.
 2. Save the script as **TD_3**.
-3. Remove the old **LZH** indicator from the chart, then add **TD_3**. It appears as **LZH3**.
+3. Add **TD_3** to the chart. It appears as **LZH4**.
 4. Save the chart layout. When editing an installed copy, use **Update on chart**.
 
-The full indicator title is **LZH_3- DeMark Time Indicator Independent Combo**.
+The full indicator title is **LZH_4- DeMark Time Indicator Independent Combo**.
 
 ### Chart markers
 
@@ -30,9 +55,9 @@ The full indicator title is **LZH_3- DeMark Time Indicator Independent Combo**.
 - **C13:** native `plotshape` arrows, green `shape.arrowup` for buy Combos and red `shape.arrowdown` for sell Combos. Each uses the same default size as the corresponding Countdown 13 arrow. C13 captions retain their existing positions and font size, which matches C10.
 - Each sequence gets a separate C10/C13 label, including same-bar and consecutive-bar completions. Marker tooltips show the originating setup and qualifying-candle trail.
 - Simultaneous C13s in the same direction share one native arrow on the candle while retaining their separate captions, tooltips, and counts. Each direction's arrow uses its first C13 caption's price position and resets on each bar.
-- Up to 450 drawing labels are retained. Native buy/sell C13 arrows and the four Data Window fields for per-bar buy/sell C10/C13 event totals remain available over the loaded history, beyond that label limit.
+- The script retains up to 450 Combo labels. Native buy/sell C13 arrows and the four Data Window fields for per-bar buy/sell C10/C13 event totals remain available over the loaded history, beyond that label limit.
 
-### Overlap and cancellation policy
+### Combo overlap and cancellation
 
 - The interval is counted in chart bars between consecutive completed setups **of the same direction**, never from an opposite-direction setup.
 - With the default overlap window of 30, a gap of 29 bars permits coexistence. A gap of 30 bars or more retires older same-direction Combos in favour of the newly completed setup. Setting the window to 0 disables Combo overlap.
@@ -45,7 +70,7 @@ The full indicator title is **LZH_3- DeMark Time Indicator Independent Combo**.
 
 For the USO daily sell setup completed on 20 August 2026:
 
-1. Open LZH3's Inputs and enable **Show Combo audit**.
+1. Open LZH4's Inputs and enable **Show Combo audit**.
 2. Set **Direction** to **Sell**.
 3. Enter **2026-08-20** in **Setup 9 date (YYYY-MM-DD)**.
 
@@ -55,9 +80,9 @@ A blank audit date selects the latest completed setup of the chosen direction. T
 
 ### Live candles
 
-Live values are provisional. Ordinary Pine `var` state rolls back on each tick, so repeated updates cannot accumulate multiple counts on one candle. A live C13 can disappear if the latest price stops qualifying; the closing tick determines the historical result.
+Regular Countdowns start each update from the previous candle's saved counts. A qualifying live candle can advance each sequence once. A marker can disappear if the price stops qualifying before the close. Live Combo markers are also provisional.
 
-### Validation
+### Historical validation of earlier versions
 
 On 13 September 2026, the native buy C13 arrow update compiled and was saved in TradingView as TD_3 version 13. On ORCL daily, the 1 July and 20 July C13 arrows were visually compared with the 13 July Buy Countdown 13 arrow at the same chart zoom. They now use the same native upward symbol and default size. The original C13 caption positions, font sizes, and tooltips are preserved. Editor readback matched the local source. Local checks confirmed that all 24 legacy equations, the Combo engine, and existing non-Combo displays remain unchanged.
 
