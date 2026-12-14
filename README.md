@@ -2,6 +2,8 @@
 
 **[LZH4](TD_3.pine)** tracks regular Countdowns and Combos separately. Each completed Setup 9 starts its own regular Countdown. With Combo overlap enabled, a new setup in the same direction now lets an older Combo that has printed **C10** continue towards **C13**.
 
+**14 December 2026** — [Live C13 refresh fix](CHANGELOG.md#dxy-live-combo). In Vela, the magenta C13 and its arrow now stay visible through qualifying price updates. See [Live candles](#live-candles) for when the marker should disappear and how to check it.
+
 If Combo dates appear a day early or tooltip entries run together, see the [LuxAlgo Vela settings](#luxalgo-vela-compatibility) and [QQQ test results](CHANGELOG.md#qqq-daily-verification). Both options default to off.
 
 Earlier examples cover the [DXY C13 on 30 November 2026](CHANGELOG.md#dxy-daily-combo) and [overlapping DXY and ARKK regular Countdowns](CHANGELOG.md#daily-chart-checks).
@@ -75,7 +77,7 @@ The full indicator title is **LZH_4- DeMark Time Indicator Independent Combo**.
 - **C10** appears in magenta (`#FF00FF`) without an arrow for both buy and sell Combos.
 - **C13** uses the same magenta text and font size as C10. Its native arrow points up in green for buys and down in red for sells, matching the corresponding Countdown 13 arrow size.
 - Each sequence gets a separate C10/C13 label, including same-bar and consecutive-bar completions. Marker tooltips show the originating setup and qualifying-candle trail.
-- Simultaneous C13s in the same direction share one native arrow on the candle while retaining their separate captions, tooltips, and counts. Each direction's arrow uses its first C13 caption's price position and resets on each bar.
+- Simultaneous C13s in the same direction share one native arrow and keep separate captions, tooltips and counts. Each direction's arrow uses its first C13 caption as the reference. On the rightmost candle, the arrow sits below the caption to keep both visible.
 - The script retains up to 450 Combo labels. Native buy/sell C13 arrows and the four Data Window fields for per-bar buy/sell C10/C13 event totals remain available over the loaded history, beyond that label limit.
 
 ### Combo overlap and cancellation
@@ -98,8 +100,8 @@ An older Combo that continues can qualify on the new Setup 9 candle itself. A re
 
 1. Open LZH4's Inputs and enable **Show Combo audit**.
 2. Set **Direction** to **Sell**.
-3. For the DXY daily example, enter **2026-10-06** in **Setup 9 date (YYYY-MM-DD)**. This selects the older Combo. Choosing 20 November selects the newer one on the reported feed. For the earlier USO example, use **2026-08-20**.
-4. Check the status and qualifying closes. On a matching DXY history, look for **Completed** at C13 on 30 November. The Data Window field **Sell Combo C13 events** counts all sell completions on that candle. The audit identifies which setup produced each one.
+3. Enter the **Setup 9 date (YYYY-MM-DD)** shown in the marker tooltip. For the [14 December DXY refresh check](CHANGELOG.md#dxy-live-combo), use **2026-11-20** on the tested Vela feed. The [30 November DXY overlap example](CHANGELOG.md#dxy-daily-combo) uses **2026-10-06** on its original feed. For the earlier USO example, use **2026-08-20**.
+4. Check the status and qualifying closes. The Data Window field **Sell Combo C13 events** counts all sell completions on that candle. The audit identifies the sequence for the selected setup.
 
 The table lists the setup's starting date, completion date, status, Combo count, and the date/close of every qualifying candle. **Include setup date on Combo markers** adds the originating date directly to C10/C13 labels. **Write selected setup audit to Pine Logs** also logs the selected sequence on the last historical bar and each live update.
 
@@ -107,7 +109,19 @@ A blank audit date selects the latest completed setup of the chosen direction. T
 
 ### Live candles
 
-Regular Countdowns start each update from the previous candle's saved counts. A qualifying live candle can advance each sequence once. A marker can disappear if the price stops qualifying before the close. Live Combo markers are also provisional.
+Regular Countdowns and Combos recalculate each price update from the previous candle's saved state. Each candle can advance a given sequence only once. Live C10 and C13 markers are provisional until the candle closes. No new setting is required.
+
+For an active Combo at C12, compare the latest price with **that sequence's C12 close**. The [expiry and cancellation rules](#combo-overlap-and-cancellation) still apply first.
+
+| Live price relative to C12 | Sell Combo | Buy Combo |
+| --- | --- | --- |
+| Higher | Show C13 | Stay at C12 |
+| Equal | Stay at C12 | Stay at C12 |
+| Lower | Stay at C12 | Show C13 |
+
+If the price stops qualifying, the marker disappears and the audit returns to C12. If the price qualifies again on the same candle, C13 returns. A refresh alone should never remove a qualifying marker. Only the final result carries into the next candle.
+
+To check a refresh, open the [Combo audit](#inspect-an-originating-setup) and watch the same setup through several price changes. While it qualifies, the C13 price should follow the latest update, earlier rows should stay fixed and the trail should contain one C13. A **Completed** status on a **live bar** is still provisional.
 
 ### Historical validation of earlier versions
 

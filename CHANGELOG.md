@@ -1,5 +1,34 @@
 # Changelog
 
+## LZH4 live Combo refresh — 14 December 2026
+
+In [the previous LZH4 version](https://github.com/lzhougithub/TD_13_TV/commit/01cfed2c57a9dbdb939e679b7a282f9967881231), a live C13 could appear briefly in LuxAlgo Vela and vanish on the next refresh even while the price still qualified. The first qualifying tick removed the sequence from the active list. The next tick reused that changed list and had no C13 to draw. The audit retained the first completion price. An overlapping sequence could also count multiple price updates on the same candle.
+
+### How the fix works
+
+- In [TD_3.pine](TD_3.pine), `evaluateComboBar()` uses the previous candle's `ComboFrame` for each refresh. It copies the active buy and sell sequences, including their counts, last qualifying closes and trails. It also preserves the previous Setup 9 references and isolates changes to the retired audit list.
+- LZH4 replaces provisional labels from the current candle on each refresh. Only the final evaluation carries into the next candle. A reversal can remove C13 and a recovery can restore it under the [live qualification rules](README.md#live-candles).
+- On the rightmost candle, the magenta C13 caption sits below the candle body with its arrow underneath. This keeps the text clear of the candle and regular Countdown in Vela's full-screen view.
+
+The fix applies automatically. The qualification, expiry and cancellation rules, regular and aggressive counts, and both Vela compatibility defaults remain unchanged.
+
+### DXY live Combo
+
+The affected **INDICES:DXY, 1D** Sell Combo started on 10 November 2026 and completed Setup 9 on 20 November. The [audit](README.md#inspect-an-originating-setup) showed the following sequence in Vela.
+
+| Count | December 2026 | Price | Observation |
+| --- | --- | ---: | --- |
+| C10 | 2 Dec | 104.836 | First magenta milestone |
+| C11 | 3 Dec | 105.051 | Higher qualifying close |
+| C12 | 10 Dec | 105.698 | Reference close for C13 |
+| C13 | 14 Dec | 105.874 | Live sample, subject to the daily close |
+
+**Before the fix**, the audit was stuck at 105.871 and the marker had vanished at 105.872. Both prices exceeded the C12 close of **105.698**.
+
+**After the fix**, the magenta C13 and red arrow remained visible in standard and full-screen views. The tooltip tracked 105.878, 105.876, 105.874 and 105.870. The overlapping provisional Sell Combo stayed at C2. These were live observations. The 14 December candle still needed to close above 105.698 to confirm C13.
+
+**Regression coverage.** The separate Combo suite passed **141 assertions** in Vela. Simulated prices tested repeated qualifying ticks, equality with C12, a dip below the threshold, recovery, simultaneous C10 and C13 events, and the transition to the next candle. The suite also checked mirrored buy cases and reversal of an intrabar cancellation. This release was tested in Vela only.
+
 ## LZH4 compatibility options for LuxAlgo Vela — 12 December 2026
 
 [TD_3.pine](TD_3.pine) adds two independent [display settings](README.md#luxalgo-vela-compatibility). Both default to off, preserving the exchange-time dates and multiline tooltip text from [the previous version](https://github.com/lzhougithub/TD_13_TV/commit/6b8a90ca07ace3ac02914de353d4b2f49cfb95e3). The update leaves setup qualification, Countdown and Combo calculations, cancellation, colours and arrows unchanged.
