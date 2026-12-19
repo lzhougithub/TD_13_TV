@@ -1,5 +1,35 @@
 # Changelog
 
+## LZH4 TDST true highs and true lows — 19 December 2026
+
+[TD_3.pine](TD_3.pine) previously used the highest high or lowest low of the nine setup candles and began plotting at Setup 9. LZH4 now includes the previous close in each candle's [true high or true low](README.md#tdst-support-and-resistance). It confirms resistance on a Buy Setup 9 close and support on a Sell Setup 9 close. Setup qualification, Countdown and Combo rules are unchanged.
+
+### Calculation and drawing
+
+At Setup 9, `close[9]` is the close immediately before Setup 1. The closes of bars 1–8 already fall within those bars' high–low ranges. Only the close before Setup 1 can extend the nine-bar range. This lets the script calculate both levels directly.
+
+- **Buy resistance** = `max(ta.highest(high, 9), close[9])`.
+- **Sell support** = `min(ta.lowest(low, 9), close[9])`.
+
+If the earlier close is unavailable, the script uses the nine-bar extreme. On confirmation, it draws the dash at bar 9 even if that candle sets the extreme. Offsets `-8` through `-1` draw bars 1–8. Offset `-9` adds the preceding candle only when its close strictly exceeds the highest high or falls below the lowest low for the corresponding setup. Ties keep the start at Setup 1.
+
+### SMH daily TDST checks
+
+In [LuxAlgo Vela](https://vela.luxalgo.com/), load **NASDAQ:SMH** on **1D** with [LZH4](TD_3.pine). Use the Data Window to compare the preceding close with all nine setup highs or lows. The prices below are from the feed checked on 19 December 2026.
+
+| Check | Buy Setup | Sell Setup |
+| --- | --- | --- |
+| Setup 1 | 8 Oct 2026 | 2 Jan 2026 |
+| Setup 9 and confirmation | 20 Oct 2026 | 14 Jan 2026 |
+| Nine-bar extreme | High $623.07 | Low $368.95 |
+| Preceding candle | 7 Oct 2026, close $625.16 | 31 Dec 2025, close $360.23 |
+| Expected first dash | Red at $625.16 on 7 Oct | Green at $360.23 on 31 Dec |
+| Change in level | $2.09 higher | $8.72 lower |
+
+The preceding candle contributes only its close. Using its full range would incorrectly give $625.89 for resistance and $360.10 for support. As a check on the usual start date, the Sell Setup completed on 3 June 2026 kept support at the 21 May Setup 1 low of $557.61.
+
+A temporary Vela check calculated the true high or true low separately for each of the nine candles and compared the result with the indicator. **All 65 completed setups** in the loaded SMH daily history matched. The check covered level prices. The January and October start dates were also checked on the chart. The published script omits the temporary test display. Runtime testing was limited to Vela.
+
 ## LZH4 live Combo refresh — 14 December 2026
 
 In [the previous LZH4 version](https://github.com/lzhougithub/TD_13_TV/commit/01cfed2c57a9dbdb939e679b7a282f9967881231), a live C13 could appear briefly in LuxAlgo Vela and vanish on the next refresh even while the price still qualified. The first qualifying tick removed the sequence from the active list. The next tick reused that changed list and had no C13 to draw. The audit retained the first completion price. An overlapping sequence could also count multiple price updates on the same candle.

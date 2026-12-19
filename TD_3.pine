@@ -33,9 +33,7 @@ bool SHOWORIGIN = input.bool(false, "Include setup date on Combo markers", group
 // Setup, signal and aggressive equations retain TD_2's historical references.
 var int buySetup = na
 var int sellSetup = na
-var float buyTrend = na
 var float buyPlot = na
-var float sellTrend = na
 var float sellPlot = na
 var bool isBuyPlotted = false
 var bool buySignal = false
@@ -55,12 +53,17 @@ buySetup := close<close[4]?buySetup[1]==9 or nz(buySetup[1])==0?1:nz(buySetup[1]
 //Sell setup
 sellSetup := close>close[4]?sellSetup[1]==9 or nz(sellSetup[1])==0?1:nz(sellSetup[1])+1:0
 
-//Establish trendlines at the low/high of the setup
-buyTrend := buySetup==1?high:buySetup>1 and buySetup<=9?high>buyTrend[1]?high:buyTrend[1]:buyTrend[1]
-buyPlot := buySetup==9?buyTrend:buyPlot[1]
-
-sellTrend := sellSetup==1?low:sellSetup>1 and sellSetup<=9?low<sellTrend[1]?low:sellTrend[1]:sellTrend[1]
-sellPlot := sellSetup==9?sellTrend:sellPlot[1]
+// TDST uses the highest true high or lowest true low of a completed setup.
+// Closes of bars 1-8 are inside their own ranges. Only the close before
+// bar 1 can extend the nine-bar range or move the anchor back one bar.
+float setupHigh = ta.highest(high, 9)
+float setupLow = ta.lowest(low, 9)
+float priorClose = close[9]
+bool buyComplete = buySetup == 9 and barstate.isconfirmed
+bool sellComplete = sellSetup == 9 and barstate.isconfirmed
+bool priorAnchor = (buyComplete and priorClose > setupHigh) or (sellComplete and priorClose < setupLow)
+buyPlot := buyComplete ? math.max(setupHigh, nz(priorClose, setupHigh)) : buyPlot[1]
+sellPlot := sellComplete ? math.min(setupLow, nz(priorClose, setupLow)) : sellPlot[1]
 
 //Buy signal
 isBuyPlotted := nz(buySetup)==9?false:buySignal[1]==true or isBuyPlotted[1]==true?true:nz(buySetup[MAXSIGNALDELAY+1])==9?true:false // init
@@ -457,9 +460,9 @@ plot(sellCombo13Events, "Sell Combo C13 events", display=display.data_window)
 plotshape(buyCombo13ArrowY, title="Buy Combo C13 arrow", style=shape.arrowup, location=location.absolute, color=color.green, display=display.pane)
 plotshape(sellCombo13ArrowY, title="Sell Combo C13 arrow", style=shape.arrowdown, location=location.absolute, color=color.red, display=display.pane)
 
-//Plot support/resistance trend lines
-plotchar(buyPlot>high?buyPlot:close, char='-', title='Resistance Line', size=size.tiny, location=location.absolute, color=buyPlot>high?color.new(color.red,0):color.new(color.red,100))
-plotchar(sellPlot<low?sellPlot:close, char='-', title='Support Line', size=size.tiny, location=location.absolute, color=sellPlot<low?color.new(color.green,0):color.new(color.green,100))
+// Include bar 9 even when its own high or low defines TDST.
+plotchar(buyComplete or buyPlot > high ? buyPlot : na, char='-', title='Resistance Line', size=size.tiny, location=location.absolute, color=color.red)
+plotchar(sellComplete or sellPlot < low ? sellPlot : na, char='-', title='Support Line', size=size.tiny, location=location.absolute, color=color.green)
 
 //Plot Buy/Sell indicators
 //plotchar(buySignal,char='B',color=color.green,location=location.belowbar)
@@ -519,3 +522,16 @@ plotchar(sellCountdownMarker == 12, title='Sell Countdown 12', char='', text='12
 plotshape(sellCountdownMarker == 13, title='Sell Countdown 13', text='\n13', textcolor=color.green, location=location.belowbar, style=shape.arrowdown, color=color.red)
 //Plot aggressive sell countdown when == 13
 plotshape(sellAggCnt==13 and sellAggCnt[1]!=13?true:false, text='A13', title='Aggressive 13 Sell', textcolor=color.black, location=location.belowbar, style=shape.arrowdown, color=na)
+
+// Backfill only after bar 9 closes. Include bar 0 only if its close sets TDST.
+float setupLevel = sellComplete ? sellPlot : buyComplete ? buyPlot : na
+color setupColor = sellComplete ? color.green : color.red
+plotchar(priorAnchor ? setupLevel : na, title='TDST Previous Close', char='-', size=size.tiny, location=location.absolute, color=setupColor, offset=-9, display=display.pane)
+plotchar(setupLevel, title='Setup Level 1', char='-', size=size.tiny, location=location.absolute, color=setupColor, offset=-8, display=display.pane)
+plotchar(setupLevel, title='Setup Level 2', char='-', size=size.tiny, location=location.absolute, color=setupColor, offset=-7, display=display.pane)
+plotchar(setupLevel, title='Setup Level 3', char='-', size=size.tiny, location=location.absolute, color=setupColor, offset=-6, display=display.pane)
+plotchar(setupLevel, title='Setup Level 4', char='-', size=size.tiny, location=location.absolute, color=setupColor, offset=-5, display=display.pane)
+plotchar(setupLevel, title='Setup Level 5', char='-', size=size.tiny, location=location.absolute, color=setupColor, offset=-4, display=display.pane)
+plotchar(setupLevel, title='Setup Level 6', char='-', size=size.tiny, location=location.absolute, color=setupColor, offset=-3, display=display.pane)
+plotchar(setupLevel, title='Setup Level 7', char='-', size=size.tiny, location=location.absolute, color=setupColor, offset=-2, display=display.pane)
+plotchar(setupLevel, title='Setup Level 8', char='-', size=size.tiny, location=location.absolute, color=setupColor, offset=-1, display=display.pane)

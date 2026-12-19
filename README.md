@@ -2,6 +2,8 @@
 
 **[LZH4](TD_3.pine)** tracks regular Countdowns and Combos separately. Each completed Setup 9 starts its own regular Countdown. With Combo overlap enabled, a new setup in the same direction now lets an older Combo that has printed **C10** continue towards **C13**.
 
+**19 December 2026** — [TDST support and resistance](#tdst-support-and-resistance) now use true lows and true highs. See the [SMH daily examples](CHANGELOG.md#smh-daily-tdst-checks) for the line prices and start dates.
+
 **14 December 2026** — [Live C13 refresh fix](CHANGELOG.md#dxy-live-combo). In Vela, the magenta C13 and its arrow now stay visible through qualifying price updates. See [Live candles](#live-candles) for when the marker should disappear and how to check it.
 
 If Combo dates appear a day early or tooltip entries run together, see the [LuxAlgo Vela settings](#luxalgo-vela-compatibility) and [QQQ test results](CHANGELOG.md#qqq-daily-verification). Both options default to off.
@@ -13,6 +15,41 @@ Earlier examples cover the [DXY C13 on 30 November 2026](CHANGELOG.md#dxy-daily-
 | [TD_3.pine](TD_3.pine) | LZH4 | Current Pine v6 indicator with independent regular and Combo counts |
 | [TD_2.pine](TD_2.pine) | LZH | Pine v2 reference with stricter Combo rules and C10 markers |
 | [TD.pine](TD.pine) | TBX-DI | Original Pine v2 reference with simplified Combo rules |
+
+## TDST support and resistance
+
+LZH4 confirms a new TDST level **when Setup 9 closes**. A Buy Setup sets red resistance. A Sell Setup sets green support. Each level stays in effect until another setup of the same type completes. An unfinished or failed setup leaves both levels unchanged.
+
+| Completed setup | Value for each candle | TDST level across bars 1–9 |
+| --- | --- | --- |
+| Buy | True high = `max(high, previous close)` | Highest true high, dashed red |
+| Sell | True low = `min(low, previous close)` | Lowest true low, dashed green |
+
+For each candle, use the close of the immediately preceding trading bar. The high or low that sets the level can occur anywhere in the nine bars.
+
+### Where the dashed line starts
+
+Once Setup 9 closes, LZH4 draws the line back to **Setup 1**. It extends the line one trading bar earlier in two cases.
+
+- **Buy Setup** — The preceding close is higher than every high in bars 1–9. Resistance starts at that close.
+- **Sell Setup** — The preceding close is lower than every low in bars 1–9. Support starts at that close.
+
+If the preceding close ties the extreme, the line begins at Setup 1. The earlier dashes appear retrospectively. For alerts and historical analysis, the earliest confirmation is the close of Setup 9.
+
+After Setup 9, LZH4 draws a red dash on candles whose high is below resistance and a green dash on candles whose low is above support. A touch or crossing hides the dash on that candle. The level can reappear on a later candle.
+
+### SMH examples on daily candles
+
+| Setup | Setup 1 through 9 | Extreme within the setup | Previous close and first dash |
+| --- | --- | --- | --- |
+| Buy | 8–20 Oct 2026 | Highest high $623.07 | **$625.16 on 7 Oct 2026** |
+| Sell | 2–14 Jan 2026 | Lowest low $368.95 | **$360.23 on 31 Dec 2025** |
+
+In January, SMH opened above the previous close. All nine lows stayed above $360.23, so the green line starts at the 31 December close. The 31 December low of $360.10 falls outside the setup and does not enter the calculation.
+
+![SMH daily candles in LuxAlgo Vela. Green TDST support starts at the 31 December close of $360.23, below the 2 January low of $368.95.](docs/smh-tdst-support.png)
+
+The chart above uses daily prices from LuxAlgo Vela. See the [verification notes](CHANGELOG.md#smh-daily-tdst-checks) to reproduce both examples.
 
 ## How LZH4 counts candles
 
