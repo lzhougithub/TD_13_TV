@@ -1,0 +1,549 @@
+//@version=6
+indicator(title="LZH_4- DeMark Time Indicator Independent Combo", shorttitle="LZH4", overlay=true, max_labels_count=500)
+
+// TD_3: independent regular Countdown and strict Combo sequences, derived from TD_2.pine.
+// Original authors: Jan Willem De Korver, Roger Pid, and GemsLove7.
+// Original references and attribution:
+// http://practicaltechnicalanalysis.blogspot.com.es/2013/01/tom-demark-sequential.html?m=1
+// https://www.tradingview.com/script/caidMyY8-Tom-Demark-Count/
+// Free distribution with attribution: https://creativecommons.org/licenses/by/4.0/
+//
+// Combo policy:
+// - A provisional sequence starts at setup 1; a failed setup discards it.
+// - Setup 9 confirms that sequence, including qualifying bars from setup 1.
+// - Same-direction setup-9 gaps strictly below MAXSETUPTIME allow overlap.
+//   At or beyond that gap, only pre-C10 Combos are replaced unless overlap is off.
+// - Each confirmed Combo expires AFTER setup9 bar_index + MAXCOUNTDNTIME.
+//   An opposite setup 9 cancels it. New setups never renew its deadline.
+// - Each sequence has its own count and last qualifying close.
+// - C1-C10 use the four strict conditions; C11-C13 only compare Combo closes.
+// This retains the project's custom rules, not complete DeMark range recycling.
+// Recalculate each live update from the preceding candle. Counts remain provisional.
+
+int MAXSETUPTIME = input.int(30, "Max time between setups for overlapping countdowns", minval=0, maxval=5000, tooltip="A new same-direction setup 9 replaces older Combos below C10 when the gap is at least this many bars. C10-C12 keep their original deadlines. Set 0 to disable all Combo overlap. Also used by aggressive counters. Regular Countdowns ignore this window.")
+int MAXCOUNTDNTIME = input.int(48, "Max time to complete countdown", minval=1, maxval=5000, tooltip="A Combo can qualify through setup-9 bar + this many chart bars. It expires on the following bar. Each Combo and regular Countdown has its own deadline; regular Countdowns also expire after setup-9 bar + this many bars.")
+int MAXSIGNALDELAY = input.int(4, "Max time after a setup 9 candle for Buy/Sell signal (0-9)", minval=0, maxval=9)
+bool SHOWAUDIT = input.bool(false, "Show Combo audit", group="Combo audit")
+string AUDITSIDE = input.string("Sell", "Direction", options=["Buy", "Sell"], group="Combo audit")
+string AUDITDATE = input.string("", "Setup 9 date (YYYY-MM-DD)", group="Combo audit", tooltip="Use the setup date shown on the Combo marker. Dates use exchange time unless the Vela daily UTC option applies. Blank selects the latest completed setup for the chosen direction. The most recent 100 retired sequences are retained.")
+bool LOGAUDIT = input.bool(false, "Write selected setup audit to Pine Logs", group="Combo audit", tooltip="Logs the selected sequence on the last historical bar and each live update. Set an explicit setup date to inspect an older sequence.")
+bool SHOWORIGIN = input.bool(false, "Include setup date on Combo markers", group="Combo audit")
+
+// Explicit declarations replace Pine v2 self-referencing declarations.
+// Setup, signal and aggressive equations retain TD_2's historical references.
+var int buySetup = na
+var int sellSetup = na
+var float buyPlot = na
+var float sellPlot = na
+var bool isBuyPlotted = false
+var bool buySignal = false
+var bool isSellPlotted = false
+var bool sellSignal = false
+var int buySetupLimit = na
+var int buyAggCntLimit = na
+var int buyAggCnt = na
+var int nestedBuyAgg = na
+var int sellSetupLimit = na
+var int sellAggCntLimit = na
+var int sellAggCnt = na
+var int nestedSellAgg = na
+
+//Buy setup
+buySetup := close<close[4]?buySetup[1]==9 or nz(buySetup[1])==0?1:nz(buySetup[1])+1:0
+//Sell setup
+sellSetup := close>close[4]?sellSetup[1]==9 or nz(sellSetup[1])==0?1:nz(sellSetup[1])+1:0
+
+// TDST uses the highest true high or lowest true low of a completed setup.
+// Closes of bars 1-8 are inside their own ranges. Only the close before
+// bar 1 can extend the nine-bar range or move the anchor back one bar.
+float setupHigh = ta.highest(high, 9)
+float setupLow = ta.lowest(low, 9)
+float priorClose = close[9]
+bool buyComplete = buySetup == 9 and barstate.isconfirmed
+bool sellComplete = sellSetup == 9 and barstate.isconfirmed
+bool priorAnchor = (buyComplete and priorClose > setupHigh) or (sellComplete and priorClose < setupLow)
+buyPlot := buyComplete ? math.max(setupHigh, nz(priorClose, setupHigh)) : buyPlot[1]
+sellPlot := sellComplete ? math.min(setupLow, nz(priorClose, setupLow)) : sellPlot[1]
+
+//Buy signal
+isBuyPlotted := nz(buySetup)==9?false:buySignal[1]==true or isBuyPlotted[1]==true?true:nz(buySetup[MAXSIGNALDELAY+1])==9?true:false // init
+buySignal := nz(buySetup[MAXSIGNALDELAY])>9-MAXSIGNALDELAY and close>nz(high[1]) and nz(close[1])>nz(open[1]) and nz(close)>nz(open) and not isBuyPlotted
+//Sell signal
+isSellPlotted := nz(sellSetup)==9?false:sellSignal[1]==true or isSellPlotted[1]==true?true:nz(sellSetup[MAXSIGNALDELAY+1])==9?true:false // init
+sellSignal := nz(sellSetup[MAXSIGNALDELAY])>9-MAXSIGNALDELAY and close<nz(low[1]) and nz(close[1])<nz(open[1]) and nz(close)<nz(open) and not isSellPlotted
+
+// Setup timers are retained solely for the unchanged aggressive counters.
+buySetupLimit := buySetup==9?1:buySetupLimit[1]>0?nz(buySetupLimit[1])+1:0
+
+//Aggressive buy countdown, compare low<=low[2] starting with the 9 candle
+buyAggCntLimit := buySetup==9?1:buyAggCntLimit[1]>0?buyAggCntLimit[1]>MAXCOUNTDNTIME or sellSetup==9 or (buyAggCnt[1]==13 and nestedBuyAgg[1]<=1)?0:nz(buyAggCntLimit[1])+1:0
+buyAggCnt := buyAggCntLimit>0 and low<=low[2]?buyAggCnt[1]==13?nestedBuyAgg[1]>1?nestedBuyAgg[1]:0:nz(buyAggCnt[1])+1:buyAggCntLimit>0?buyAggCnt[1]:0
+nestedBuyAgg := buySetup==9?buyAggCnt[1]>0 and buyAggCnt[1]<13 and buySetupLimit[1]<MAXSETUPTIME?nestedBuyAgg[1]<=1?14-nz(buyAggCnt[1]):nz(nestedBuyAgg[1]):0:nz(nestedBuyAgg[1])==0 or (buyAggCnt[1]==13 and buyAggCnt!=13)?0:nz(nestedBuyAgg[1])
+
+sellSetupLimit := sellSetup==9?1:sellSetupLimit[1]>0?nz(sellSetupLimit[1])+1:0
+
+//Aggressive sell countdown, compare high>=high[2] starting with the 9 candle
+sellAggCntLimit := sellSetup==9?1:sellAggCntLimit[1]>0?sellAggCntLimit[1]>MAXCOUNTDNTIME or buySetup==9 or (sellAggCnt[1]==13 and nestedSellAgg[1]<=1)?0:nz(sellAggCntLimit[1])+1:0
+sellAggCnt := sellAggCntLimit>0 and high>=high[2]?sellAggCnt[1]==13?nestedSellAgg[1]>1?nestedSellAgg[1]:0:nz(sellAggCnt[1])+1:sellAggCntLimit>0?sellAggCnt[1]:0
+nestedSellAgg := sellSetup==9?sellAggCnt[1]>0 and sellAggCnt[1]<13 and sellSetupLimit[1]<MAXSETUPTIME?nestedSellAgg[1]<=1?14-nz(sellAggCnt[1]):nz(nestedSellAgg[1]):0:nz(nestedSellAgg[1])==0 or (sellAggCnt[1]==13 and sellAggCnt!=13)?0:nz(nestedSellAgg[1])
+
+
+// Independent regular Countdown engine. Direction: -1 = buy, +1 = sell.
+// Every completed setup starts its own count, regardless of MAXSETUPTIME.
+// Opposite setup 9 cancels before qualification. Deadline bar is eligible.
+// Ordinary var arrays roll back on live ticks; no intrabar accumulation.
+type RegularCountdown
+    int setupBar
+    int count = 0
+
+updateCountdowns(array<RegularCountdown> sequences, int direction, int setup, int oppositeSetup, int index, float closePrice, float highTwoBack, float lowTwoBack, int duration) =>
+    array<int> events = array.new_int(14, 0)
+    if oppositeSetup == 9
+        sequences.clear()
+    else
+        if setup == 9
+            sequences.push(RegularCountdown.new(index))
+        bool qualifies = direction == 1 ? closePrice >= highTwoBack : closePrice <= lowTwoBack
+        int i = 0
+        while i < sequences.size()
+            // Replace records rather than mutating shared objects in place.
+            // This also preserves a host's shallow prior-bar array snapshot.
+            RegularCountdown seq = sequences.get(i).copy()
+            bool remove = index > seq.setupBar + duration
+            if not remove and qualifies
+                seq.count += 1
+                events.set(seq.count, events.get(seq.count) + 1)
+                remove := seq.count == 13
+            if remove
+                sequences.remove(i)
+            else
+                sequences.set(i, seq)
+                i += 1
+    events
+// End independent regular Countdown engine.
+
+var array<RegularCountdown> buyCountdowns = array.new<RegularCountdown>()
+var array<RegularCountdown> sellCountdowns = array.new<RegularCountdown>()
+// Explicit prior-bar snapshots make live re-evaluation idempotent even in
+// compatible hosts that retain mutable arrays between ticks. Record updates
+// replace objects, so shallow array copies cannot mutate the saved baseline.
+var array<RegularCountdown> buyCountdownBase = array.new<RegularCountdown>()
+var array<RegularCountdown> sellCountdownBase = array.new<RegularCountdown>()
+var int countdownBaseBar = na
+if na(countdownBaseBar) or countdownBaseBar != bar_index
+    buyCountdownBase := buyCountdowns.copy()
+    sellCountdownBase := sellCountdowns.copy()
+    countdownBaseBar := bar_index
+buyCountdowns := buyCountdownBase.copy()
+sellCountdowns := sellCountdownBase.copy()
+array<int> buyCountdownEvents = updateCountdowns(buyCountdowns, -1, buySetup, sellSetup, bar_index, close, high[2], low[2], MAXCOUNTDNTIME)
+array<int> sellCountdownEvents = updateCountdowns(sellCountdowns, 1, sellSetup, buySetup, bar_index, close, high[2], low[2], MAXCOUNTDNTIME)
+
+// Keep existing native plots (including user Style settings) for the highest
+// count on a candle. Stack additional distinct counts underneath as text only.
+// Equal counts share a marker, but every sequence is counted in the event array.
+// Keep 49 extra labels, leaving one spare slot for Combo's create-then-prune
+// workflow. This prevents global label GC from deleting a retained Combo label.
+var array<label> countdownExtraMarkers = array.new<label>()
+// Price-based spacing also works in renderers that collapse blank label lines.
+float countdownExtraAtr = ta.atr(14)
+float countdownExtraGap = math.max(nz(countdownExtraAtr, high - low) * 0.5, syminfo.mintick * 8)
+stackCountdownMarkers(array<int> events, array<label> markers, float gap) =>
+    int primary = 0
+    for n = 1 to 13
+        if events.get(n) > 0
+            primary := n
+    int row = 1
+    for offset = 0 to 11
+        int n = 12 - offset
+        if n < primary and events.get(n) > 0
+            if markers.size() >= 49
+                label.delete(markers.shift())
+            float markerY = low - gap * (row + (primary == 13 ? 2 : 1))
+            label mark = label.new(bar_index, markerY, str.tostring(n), yloc=yloc.price, style=label.style_none, textcolor=color.blue, size=size.small, tooltip="Independent regular Countdown " + str.tostring(n) + " | sequences: " + str.tostring(events.get(n)))
+            markers.push(mark)
+            row += 1
+    primary
+int buyCountdownMarker = stackCountdownMarkers(buyCountdownEvents, countdownExtraMarkers, countdownExtraGap)
+int sellCountdownMarker = stackCountdownMarkers(sellCountdownEvents, countdownExtraMarkers, countdownExtraGap)
+
+// Independent Combo state. Direction: -1 = buy, +1 = sell.
+bool VELA_DAILY_UTC = input.bool(false, "Use UTC for midnight daily bars", group="LuxAlgo Vela compatibility", tooltip="Use the UTC calendar date for 1D bars stamped at 00:00 UTC. Applies to Combo tooltips, setup dates, audit lookup and logs. All other bars use exchange time. Leave off in TradingView.", display=display.none)
+bool VELA_GROUP_ROWS = input.bool(false, "Group Combo tooltip rows", group="LuxAlgo Vela compatibility", tooltip="Keep each count, date and close together when Vela collapses line breaks. Only changes C10 and C13 tooltips. Leave off in TradingView.", display=display.none)
+
+type ComboSequence
+    int direction
+    int startBar
+    int startTime
+    int setupBar = na
+    int setupTime = na
+    int count = 0
+    float lastClose = na
+    string trail = ""
+    string state = "Pending setup"
+    int endTime = na
+
+// Explicit bar inputs let the production engine run against deterministic fixtures.
+type ComboBar
+    int index
+    int stamp
+    float highPrice
+    float lowPrice
+    float closePrice
+    float previousHigh
+    float previousLow
+    float previousClose
+    float highTwoBack
+    float lowTwoBack
+
+dateText(int stamp) =>
+    // Some daily feeds use midnight UTC as a calendar date, not a session open.
+    if na(stamp)
+        "pending"
+    else if VELA_DAILY_UTC and timeframe.isdaily and timeframe.multiplier == 1 and stamp % 86400000 == 0
+        str.format_time(stamp, "yyyy-MM-dd", "UTC")
+    else
+        str.format_time(stamp, "yyyy-MM-dd", syminfo.timezone)
+
+sequenceText(ComboSequence seq) =>
+    string side = seq.direction == 1 ? "Sell" : "Buy"
+    side + " Combo | setup 1: " + dateText(seq.startTime) + " | setup 9: " + dateText(seq.setupTime) + "\n" + seq.state + " | C" + str.tostring(seq.count) + "\n" + seq.trail
+
+comboTooltip(ComboSequence seq) =>
+    if not VELA_GROUP_ROWS
+        sequenceText(seq)
+    else
+        // Vela collapses newlines to spaces. Keep each entry intact with
+        // non-breaking spaces (U+00A0) and non-breaking hyphens (U+2011).
+        const string nbsp = " "
+        string gap = str.repeat(nbsp, 5)
+        string title = (seq.direction == 1 ? "Sell" : "Buy") + " Combo | C" + str.tostring(seq.count) + " | " + seq.state
+        string setups = "Setup 1: " + dateText(seq.startTime) + " | Setup 9: " + dateText(seq.setupTime)
+        string header = str.replace_all(title + "\n" + setups, " ", nbsp)
+        string rows = str.replace_all(seq.trail, "  ", gap)
+        str.replace_all(header + "\n" + rows, "-", "‑")
+
+retireSequence(array<ComboSequence> records, ComboSequence seq, string reason, int stamp) =>
+    seq.state := reason
+    seq.endTime := stamp
+    // Failed provisional setups are discarded, not recorded as confirmed Combos.
+    if not na(seq.setupBar)
+        records.push(seq)
+        if records.size() > 100
+            records.shift()
+    true
+
+updateCombos(array<ComboSequence> sequences, array<ComboSequence> records, int direction, int setup, int oppositeSetup, int previousSetup9, ComboBar bar, int overlapWindow, int duration) =>
+    // Creating the candidate now captures qualifying bars BEFORE setup completion.
+    if setup == 1
+        sequences.push(ComboSequence.new(direction, bar.index, bar.stamp))
+    bool replaceOlder = setup == 9 and not na(previousSetup9) and bar.index - previousSetup9 >= overlapWindow
+    array<ComboSequence> milestones = array.new<ComboSequence>()
+    int i = 0
+    while i < sequences.size()
+        ComboSequence seq = sequences.get(i)
+        bool confirmed = not na(seq.setupBar)
+        bool discard = false
+        string reason = ""
+        // Cancellation and expiry are evaluated before this bar can qualify.
+        if oppositeSetup == 9
+            discard := true
+            reason := "Cancelled by opposite setup 9"
+        else if confirmed and bar.index > seq.setupBar + duration
+            discard := true
+            reason := "Expired"
+        // Once C10 has printed, keep its path to C13 unless overlap is explicitly off.
+        else if confirmed and replaceOlder and (overlapWindow == 0 or seq.count < 10)
+            discard := true
+            reason := "Replaced outside overlap window"
+        else if not confirmed
+            // A setup must remain consecutive all the way from 1 to 9.
+            if setup == 0 or bar.index - seq.startBar != setup - 1
+                discard := true
+                reason := "Setup failed"
+            else if setup == 9
+                seq.setupBar := bar.index
+                seq.setupTime := bar.stamp
+                seq.state := "Active"
+        if not discard
+            bool improves = na(seq.lastClose) or (direction == 1 ? bar.closePrice > seq.lastClose : bar.closePrice < seq.lastClose)
+            bool strictBar = direction == 1 ? bar.closePrice >= bar.highTwoBack and bar.highPrice > bar.previousHigh and bar.closePrice > bar.previousClose : bar.closePrice <= bar.lowTwoBack and bar.lowPrice < bar.previousLow and bar.closePrice < bar.previousClose
+            bool qualifies = seq.count < 13 and improves and (seq.count >= 10 or strictBar)
+            if qualifies
+                seq.count += 1
+                seq.lastClose := bar.closePrice
+                seq.trail += (seq.count == 1 ? "" : "\n") + "C" + str.tostring(seq.count) + "  " + dateText(bar.stamp) + "  " + str.tostring(bar.closePrice, format.mintick)
+                if seq.count == 13
+                    seq.state := "Completed"
+                if seq.count == 10 or seq.count == 13
+                    // Snapshot C10 before this same sequence advances on future bars.
+                    milestones.push(seq.copy())
+                if seq.count == 13
+                    discard := true
+                    reason := "Completed"
+        if discard
+            retireSequence(records, seq, reason, bar.stamp)
+            sequences.remove(i)
+        else
+            i += 1
+    milestones
+
+// Keep the prior candle independent of the last tick, even when the host
+// retains mutable objects between executions of the live candle.
+type ComboFrame
+    int index
+    array<ComboSequence> buys
+    array<ComboSequence> sells
+    array<ComboSequence> retired
+    int lastBuy9 = na
+    int lastSell9 = na
+
+emptyComboFrame() =>
+    ComboFrame.new(na, array.new<ComboSequence>(), array.new<ComboSequence>(), array.new<ComboSequence>())
+
+copyActiveCombos(array<ComboSequence> source) =>
+    // An array copy alone would still share the mutable count, close and trail.
+    array<ComboSequence> result = array.new<ComboSequence>()
+    for seq in source
+        result.push(seq.copy())
+    result
+
+evaluateComboBar(ComboFrame prior, ComboFrame latest, int buy, int sell, ComboBar bar, int overlapWindow, int duration) =>
+    ComboFrame base = latest.index == bar.index ? prior : latest
+    // Retired records are read-only. Copy their container for additions and pruning.
+    ComboFrame nextFrame = ComboFrame.new(bar.index, copyActiveCombos(base.buys), copyActiveCombos(base.sells), base.retired.copy(), base.lastBuy9, base.lastSell9)
+    array<ComboSequence> buyEvents = updateCombos(nextFrame.buys, nextFrame.retired, -1, buy, sell, base.lastBuy9, bar, overlapWindow, duration)
+    array<ComboSequence> sellEvents = updateCombos(nextFrame.sells, nextFrame.retired, 1, sell, buy, base.lastSell9, bar, overlapWindow, duration)
+    if buy == 9
+        nextFrame.lastBuy9 := bar.index
+    if sell == 9
+        nextFrame.lastSell9 := bar.index
+    [base, nextFrame, buyEvents, sellEvents]
+
+// True range is evaluated globally on every bar, outside any lazy expression.
+float markerAtr = ta.atr(14)
+float markerGap = math.max(nz(markerAtr, high - low) * 0.3, syminfo.mintick * 8)
+
+// On the rightmost candle Vela can paint the body over a label pointing
+// down from above. Put C13 below the regular count, with its arrow below it.
+comboCaptionY(int stack) =>
+    low - markerGap * (barstate.islast ? 5 + 3 * stack : 2 + stack)
+
+comboArrowY(int stack) =>
+    comboCaptionY(stack) - (barstate.islast ? 2 * markerGap : 0)
+
+drawCombo(ComboSequence seq, int stack, array<label> markers) =>
+    const color captionColor = #FF00FF
+    string caption = "C" + str.tostring(seq.count)
+    if SHOWORIGIN
+        caption += "\n" + dateText(seq.setupTime)
+    // Separate labels preserve multiple same-bar events and their own tooltips.
+    float markerY = low - markerGap * (stack + 2)
+    if seq.count == 13 and barstate.islast
+        label liveMark = label.new(bar_index, comboCaptionY(stack), caption, xloc=xloc.bar_index, yloc=yloc.price, style=label.style_none, textcolor=captionColor, size=size.small, tooltip=comboTooltip(seq))
+        markers.push(liveMark)
+    else if seq.count == 13 and seq.direction == 1
+        // The native sell C13 arrow is plotted globally; retain every sequence's
+        // separate caption and tooltip, at the same font size as C10.
+        label textMark = label.new(bar_index, markerY, caption + "\n", xloc=xloc.bar_index, yloc=yloc.price, style=label.style_label_down, color=color.new(color.red, 100), textcolor=captionColor, size=size.small, tooltip=comboTooltip(seq))
+        markers.push(textMark)
+    else
+        string markerStyle = seq.count == 10 ? label.style_none : label.style_arrowup
+        // Preserve the buy C13 caption's placement; its native arrow is plotted below.
+        color markerColor = seq.count == 13 ? na : seq.direction == 1 ? color.red : color.green
+        label mark = label.new(bar_index, markerY, caption, xloc=xloc.bar_index, yloc=yloc.price, style=markerStyle, color=markerColor, textcolor=captionColor, size=size.small, tooltip=comboTooltip(seq))
+        markers.push(mark)
+    // Each sequence milestone now contributes one label.
+    while markers.size() > 450
+        label.delete(markers.shift())
+    true
+
+var ComboFrame priorCombo = emptyComboFrame()
+var ComboFrame latestCombo = priorCombo
+var array<label> comboMarkers = array.new<label>()
+var int lastComboLabels = 0
+
+ComboBar currentBar = ComboBar.new(bar_index, time, high, low, close, high[1], low[1], close[1], high[2], low[2])
+[comboBase, comboResult, buyMilestones, sellMilestones] = evaluateComboBar(priorCombo, latestCombo, buySetup, sellSetup, currentBar, MAXSETUPTIME, MAXCOUNTDNTIME)
+// A host that retains live drawings must replace only this candle's provisional
+// captions. Repeated ticks must not consume the 450-label history budget.
+if latestCombo.index == bar_index
+    while lastComboLabels > 0 and comboMarkers.size() > 0
+        label.delete(comboMarkers.pop())
+        lastComboLabels -= 1
+priorCombo := comboBase
+latestCombo := comboResult
+array<ComboSequence> buyCombos = comboResult.buys
+array<ComboSequence> sellCombos = comboResult.sells
+array<ComboSequence> retiredCombos = comboResult.retired
+int buyCombo10Events = 0
+int buyCombo13Events = 0
+int sellCombo10Events = 0
+int sellCombo13Events = 0
+float buyCombo13ArrowY = na
+float sellCombo13ArrowY = na
+int markerStack = 0
+for seq in buyMilestones
+    // One native arrow per candle; all simultaneous C13 captions/counts survive.
+    if seq.count == 13 and na(buyCombo13ArrowY)
+        buyCombo13ArrowY := comboArrowY(markerStack)
+    drawCombo(seq, markerStack, comboMarkers)
+    markerStack += 1
+    buyCombo10Events += seq.count == 10 ? 1 : 0
+    buyCombo13Events += seq.count == 13 ? 1 : 0
+for seq in sellMilestones
+    // One native arrow per candle; all simultaneous C13 captions/counts survive.
+    if seq.count == 13 and na(sellCombo13ArrowY)
+        sellCombo13ArrowY := comboArrowY(markerStack)
+    drawCombo(seq, markerStack, comboMarkers)
+    markerStack += 1
+    sellCombo10Events += seq.count == 10 ? 1 : 0
+    sellCombo13Events += seq.count == 13 ? 1 : 0
+lastComboLabels := markerStack
+
+// Audit is optional; marker tooltips always retain the originating setup and trail.
+selectAudit(array<ComboSequence> sequences, ComboSequence selected, int direction, string requestedDate) =>
+    ComboSequence result = selected
+    for seq in sequences
+        if seq.direction == direction and not na(seq.setupTime)
+            bool matches = requestedDate == "" or dateText(seq.setupTime) == requestedDate
+            if matches and (na(result) or seq.setupBar > result.setupBar)
+                result := seq
+    result
+
+activeSummary(array<ComboSequence> sequences) =>
+    string result = ""
+    for seq in sequences
+        string side = seq.direction == 1 ? "Sell" : "Buy"
+        result += (result == "" ? "" : "\n") + side + " " + dateText(seq.setupTime) + ": C" + str.tostring(seq.count)
+    result
+
+var table audit = table.new(position.top_right, 2, 6, bgcolor=color.new(color.white, 5), frame_color=color.gray, frame_width=1)
+if barstate.islast or (LOGAUDIT and barstate.islastconfirmedhistory)
+    int auditDirection = AUDITSIDE == "Sell" ? 1 : -1
+    ComboSequence selected = na
+    selected := selectAudit(retiredCombos, selected, auditDirection, AUDITDATE)
+    selected := selectAudit(buyCombos, selected, auditDirection, AUDITDATE)
+    selected := selectAudit(sellCombos, selected, auditDirection, AUDITDATE)
+    if SHOWAUDIT and barstate.islast
+        string title = AUDITSIDE + " Combo" + (barstate.isconfirmed ? "" : " | live bar")
+        string starts = na(selected) ? "No matching completed setup\nin retained history" : dateText(selected.startTime) + " -> " + dateText(selected.setupTime)
+        string state = na(selected) ? "-" : selected.state + " | C" + str.tostring(selected.count)
+        string price = na(selected) ? "-" : str.tostring(selected.lastClose, format.mintick)
+        string trail = na(selected) ? "Choose a setup 9 date, or leave blank\nfor the latest completed setup." : selected.trail
+        string active = activeSummary(buyCombos) + "\n" + activeSummary(sellCombos)
+        table.cell(audit, 0, 0, "Combo audit", text_color=color.black, text_size=size.small)
+        table.cell(audit, 1, 0, title, text_color=color.black, text_size=size.small)
+        table.cell(audit, 0, 1, "Setup 1 -> 9", text_color=color.black, text_size=size.small)
+        table.cell(audit, 1, 1, starts, text_color=color.black, text_size=size.small)
+        table.cell(audit, 0, 2, "Status", text_color=color.black, text_size=size.small)
+        table.cell(audit, 1, 2, state, text_color=color.black, text_size=size.small)
+        table.cell(audit, 0, 3, "Last Combo close", text_color=color.black, text_size=size.small)
+        table.cell(audit, 1, 3, price, text_color=color.black, text_size=size.small)
+        table.cell(audit, 0, 4, "Count / date / close", text_color=color.black, text_size=size.small)
+        table.cell(audit, 1, 4, trail, text_color=color.black, text_size=size.small, text_halign=text.align_left)
+        table.cell(audit, 0, 5, "Active sequences", text_color=color.black, text_size=size.small)
+        table.cell(audit, 1, 5, active, text_color=color.black, text_size=size.small, text_halign=text.align_left)
+    else if barstate.islast
+        table.clear(audit, 0, 0, 1, 5)
+    if LOGAUDIT and not na(selected)
+        log.info(sequenceText(selected))
+
+// Per-bar event totals are available in the Data Window, including simultaneous
+// completions. Events are not suppressed merely because the prior bar had C13.
+plot(buyCombo10Events, "Buy Combo C10 events", display=display.data_window)
+plot(buyCombo13Events, "Buy Combo C13 events", display=display.data_window)
+plot(sellCombo10Events, "Sell Combo C10 events", display=display.data_window)
+plot(sellCombo13Events, "Sell Combo C13 events", display=display.data_window)
+
+// Match the native symbols and default sizes used by Setup 9 / Countdown 13.
+plotshape(buyCombo13ArrowY, title="Buy Combo C13 arrow", style=shape.arrowup, location=location.absolute, color=color.green, display=display.pane)
+plotshape(sellCombo13ArrowY, title="Sell Combo C13 arrow", style=shape.arrowdown, location=location.absolute, color=color.red, display=display.pane)
+
+// Include bar 9 even when its own high or low defines TDST.
+plotchar(buyComplete or buyPlot > high ? buyPlot : na, char='-', title='Resistance Line', size=size.tiny, location=location.absolute, color=color.red)
+plotchar(sellComplete or sellPlot < low ? sellPlot : na, char='-', title='Support Line', size=size.tiny, location=location.absolute, color=color.green)
+
+//Plot Buy/Sell indicators
+//plotchar(buySignal,char='B',color=color.green,location=location.belowbar)
+//plotchar(sellSignal,char='S',color=color.red,location=location.belowbar)
+//Plot buy setup
+plotchar(buySetup==1, title='Buy Setup 1', char='1', color=color.red)
+plotchar(buySetup==2, title='Buy Setup 2', char='2', color=color.red)
+plotchar(buySetup==3, title='Buy Setup 3', char='3', color=color.red)
+plotchar(buySetup==4, title='Buy Setup 4', char='4', color=color.red)
+plotchar(buySetup==5, title='Buy Setup 5', char='5', color=color.red)
+plotchar(buySetup==6, title='Buy Setup 6', char='6', color=color.red)
+plotchar(buySetup==7, title='Buy Setup 7', char='7', color=color.red)
+plotchar(buySetup==8, title='Buy Setup 8', char='8', color=color.red)
+plotshape(buySetup==9,  title='Buy Setup 9', text='9', textcolor=color.red, style=shape.arrowup, color=color.green)
+
+//Plot sell setup
+plotchar(sellSetup==1, title='Sell Setup 1', char='1', color=color.green)
+plotchar(sellSetup==2, title='Sell Setup 2', char='2', color=color.green)
+plotchar(sellSetup==3, title='Sell Setup 3', char='3', color=color.green)
+plotchar(sellSetup==4, title='Sell Setup 4', char='4', color=color.green)
+plotchar(sellSetup==5, title='Sell Setup 5', char='5', color=color.green)
+plotchar(sellSetup==6, title='Sell Setup 6', char='6', color=color.green)
+plotchar(sellSetup==7, title='Sell Setup 7', char='7', color=color.green)
+plotchar(sellSetup==8, title='Sell Setup 8', char='8', color=color.green)
+plotshape(sellSetup==9, title='Sell Setup 9', text='9', textcolor=color.green, style=shape.arrowdown, color=color.red)
+
+//Plot buy countdown
+plotchar(buyCountdownMarker == 1, title='Buy Countdown 1', char='', text='1', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 2, title='Buy Countdown 2', char='', text='2', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 3, title='Buy Countdown 3', char='', text='3', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 4, title='Buy Countdown 4', char='', text='4', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 5, title='Buy Countdown 5', char='', text='5', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 6, title='Buy Countdown 6', char='', text='6', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 7, title='Buy Countdown 7', char='', text='7', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 8, title='Buy Countdown 8', char='', text='8', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 9, title='Buy Countdown 9', char='', text='9', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 10, title='Buy Countdown 10', char='', text='10', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 11, title='Buy Countdown 11', char='', text='11', location=location.belowbar, color=color.red)
+plotchar(buyCountdownMarker == 12, title='Buy Countdown 12', char='', text='12', location=location.belowbar, color=color.red)
+plotshape(buyCountdownMarker == 13, title='Buy Countdown 13', text='\n13', textcolor=color.red, location=location.belowbar, style=shape.arrowup, color=color.green)
+//Plot aggressive buy countdown when == 13
+plotshape(buyAggCnt==13 and buyAggCnt[1]!=13?true:false, text='A13', title='Aggressive 13 Buy', textcolor=color.black, location=location.belowbar, style=shape.arrowup, color=na)
+
+//Plot sell countdown
+plotchar(sellCountdownMarker == 1, title='Sell Countdown 1', char='', text='1', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 2, title='Sell Countdown 2', char='', text='2', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 3, title='Sell Countdown 3', char='', text='3', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 4, title='Sell Countdown 4', char='', text='4', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 5, title='Sell Countdown 5', char='', text='5', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 6, title='Sell Countdown 6', char='', text='6', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 7, title='Sell Countdown 7', char='', text='7', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 8, title='Sell Countdown 8', char='', text='8', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 9, title='Sell Countdown 9', char='', text='9', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 10, title='Sell Countdown 10', char='', text='10', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 11, title='Sell Countdown 11', char='', text='11', location=location.belowbar, color=color.green)
+plotchar(sellCountdownMarker == 12, title='Sell Countdown 12', char='', text='12', location=location.belowbar, color=color.green)
+plotshape(sellCountdownMarker == 13, title='Sell Countdown 13', text='\n13', textcolor=color.green, location=location.belowbar, style=shape.arrowdown, color=color.red)
+//Plot aggressive sell countdown when == 13
+plotshape(sellAggCnt==13 and sellAggCnt[1]!=13?true:false, text='A13', title='Aggressive 13 Sell', textcolor=color.black, location=location.belowbar, style=shape.arrowdown, color=na)
+
+// A completed setup is always at least nine bars after the previous one.
+// One plot at offset -9 can therefore draw the optional prior close immediately,
+// then Setup 1 through Setup 8 over the next eight bars. Setup 9 is drawn above.
+var int setupEnd = na
+var float setupLevel = na
+var color setupColor = na
+if buyComplete or sellComplete
+    setupEnd := bar_index
+    setupLevel := sellComplete ? sellPlot : buyPlot
+    setupColor := sellComplete ? color.green : color.red
+
+int setupAge = bar_index - setupEnd
+bool drawDash = priorAnchor or (setupAge >= 1 and setupAge <= 8)
+plotchar(drawDash ? setupLevel : na, title='TDST Setup', char='-', size=size.tiny, location=location.absolute, color=setupColor, offset=-9, display=display.pane)
+
+// Show the entire level as soon as Setup 9 closes. At the right edge only,
+// bridge the bars that the offset plot has not reached yet with one dashed line.
+var line recentTDST = na
+if barstate.islast
+    if not na(recentTDST)
+        line.delete(recentTDST)
+        recentTDST := na
+    if not na(setupEnd) and setupAge < 8
+        recentTDST := line.new(bar_index - 8, setupLevel, setupEnd, setupLevel, color=setupColor, style=line.style_dashed)

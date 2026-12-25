@@ -1,5 +1,49 @@
 # Changelog
 
+## LZH4 for TradingView — 25 December 2026
+
+Added [TD_3_TradingView.pine](TD_3_TradingView.pine) as a separate TradingView version of [TD_3.pine at commit b80fd03](https://github.com/lzhougithub/TD_13_TV/blob/b80fd0377e689f0528aee97e9946a911c4ed8185/TD_3.pine). [TD_3.pine](TD_3.pine) remains unchanged for LuxAlgo Vela. Both files display **LZH4**. Follow the [installation guide](README.md#which-file-to-use) to select the right file.
+
+### TradingView plot limit
+
+TradingView stopped the original script with **runtime error RE10140**. It reported **72 plot counts**, exceeding the **64** allowed per script. The nine `plotchar()` calls added on 19 December draw the TDST level on Setup 1–8 and, when applicable, the preceding candle. Each uses two counts because both the price and the red or green colour vary by bar. TradingView's [Pine plot limits](https://www.tradingview.com/pine-script-docs/writing/limitations/#plot-limits) explain how series colours contribute to the total.
+
+| Plot counts | Original Vela file | TradingView file |
+| --- | ---: | ---: |
+| All other plots, including support and resistance from Setup 9 onward | 54 | 54 |
+| TDST dashes before Setup 9 | 9 × 2 = 18 | 1 × 2 = 2 |
+| Temporary dashed line via `line.new()` | 0 | 0 |
+| **Total** | **72 reported** | **56 estimated** |
+
+### What changed in the drawing code
+
+The first 525 lines are identical in this release. Only the final TDST drawing block differs. The [level calculations](README.md#tdst-support-and-resistance), confirmation at the close of Setup 9, Setup counts, regular and aggressive Countdowns, Combo rules and inputs are unchanged.
+
+1. When Setup 9 closes, the TradingView file records the bar index, price and colour. One `plotchar()` at `offset=-9` draws the preceding close immediately if it sets the level.
+2. On the next eight bars, the same plot places the dashes for Setup 1 through Setup 8 in order. Completed setups are at least nine bars apart, so each finishes drawing before the next can complete.
+3. At the right edge of the chart, one temporary dashed line covers the remaining span as soon as Setup 9 closes. It shortens as the individual dashes appear and disappears after eight bars. The existing support and resistance plots continue to handle Setup 9 and later bars.
+
+The temporary segment can have slightly different dash spacing. The Style panel now has one **TDST Setup** plot in place of **TDST Previous Close** and **Setup Level 1–8**. When updating shared logic, compare both files and preserve their separate drawing blocks.
+
+### SPY daily comparison
+
+On 25 December, TradingView saved the corrected script as version 2 and displayed it on **SPY, 1D** without RE10140. The saved source matched the local file. The same file also ran in Vela. The comparison below used the corrected TradingView file and the original Vela calculations over **88 sessions from 21 August through 24 December 2026**.
+
+- Setup counts agreed on all 88 sessions. Setup and Countdown markers together agreed on 83. Both charts showed Sell A13 on 21 September, Buy Setup 9 with Buy Countdown 1 on 16 December, and Sell Setup 6 on 24 December.
+- The five differences affected one regular Sell Countdown. On 18 September, TradingView's close of $761.69 cleared the 16 September high of $761.67. Vela's close of $761.62 fell short of its $761.63 high. Under the shared `close >= high[2]` rule, only TradingView advanced that day.
+- The TDST plots appeared on the same sessions. Feed prices differed. For example, the 16 December resistance used the 3 December close of $739.18 on TradingView and $739.08 on Vela.
+- Neither feed produced a Combo C10 or C13 in this window, so the comparison could not verify those markers.
+
+| Regular Sell Countdown | TradingView | LuxAlgo Vela |
+| --- | ---: | ---: |
+| 18 September | 10 | — |
+| 21 September | 11 | 10 |
+| 22 September | 12 | 11 |
+| 2 October | 13 | 12 |
+| 5 October | — | 13 |
+
+An em dash means the chart displayed no new regular Sell Countdown marker on that candle.
+
 ## LZH4 TDST true highs and true lows — 19 December 2026
 
 [TD_3.pine](TD_3.pine) previously used the highest high or lowest low of the nine setup candles and began plotting at Setup 9. LZH4 now includes the previous close in each candle's [true high or true low](README.md#tdst-support-and-resistance). It confirms resistance on a Buy Setup 9 close and support on a Sell Setup 9 close. Setup qualification, Countdown and Combo rules are unchanged.

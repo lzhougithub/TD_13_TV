@@ -1,6 +1,19 @@
 # TD DeMark Pine Scripts
 
-**[LZH4](TD_3.pine)** tracks regular Countdowns and Combos separately. Each completed Setup 9 starts its own regular Countdown. With Combo overlap enabled, a new setup in the same direction now lets an older Combo that has printed **C10** continue towards **C13**.
+**LZH4** tracks regular Countdowns and Combos separately. Each completed Setup 9 starts its own regular Countdown. With Combo overlap enabled, a new setup in the same direction lets an older Combo that has printed **C10** continue towards **C13**.
+
+## Which file to use
+
+Both Pine v6 files appear as **LZH4** on the chart. Choose the file by platform and load one copy.
+
+| Platform | Pine source | Installation |
+| --- | --- | --- |
+| LuxAlgo Vela | [TD_3.pine](TD_3.pine) | [Use the original Vela version](#check-the-indicator-in-luxalgo-vela) |
+| TradingView | [TD_3_TradingView.pine](TD_3_TradingView.pine) | [Install the TradingView version](#tradingview-installation) |
+
+**25 December 2026** — TradingView reported **RE10140** because the original used **72 plot counts** against a limit of **64**. The TradingView version changes only how LZH4 draws [TDST support and resistance](#tdst-support-and-resistance) across a completed setup. It uses an estimated **56 plot counts**. Both files apply the same rules to the candles supplied by each platform. See the [plot-count breakdown](CHANGELOG.md#tradingview-plot-limit) and [SPY daily comparison](CHANGELOG.md#spy-daily-comparison).
+
+## Earlier changes
 
 **19 December 2026** — [TDST support and resistance](#tdst-support-and-resistance) now use true lows and true highs. See the [SMH daily examples](CHANGELOG.md#smh-daily-tdst-checks) for the line prices and start dates.
 
@@ -10,9 +23,8 @@ If Combo dates appear a day early or tooltip entries run together, see the [LuxA
 
 Earlier examples cover the [DXY C13 on 30 November 2026](CHANGELOG.md#dxy-daily-combo) and [overlapping DXY and ARKK regular Countdowns](CHANGELOG.md#daily-chart-checks).
 
-| File | Chart name | Purpose |
+| Reference file | Chart name | Purpose |
 | --- | --- | --- |
-| [TD_3.pine](TD_3.pine) | LZH4 | Current Pine v6 indicator with independent regular and Combo counts |
 | [TD_2.pine](TD_2.pine) | LZH | Pine v2 reference with stricter Combo rules and C10 markers |
 | [TD.pine](TD.pine) | TBX-DI | Original Pine v2 reference with simplified Combo rules |
 
@@ -99,12 +111,12 @@ Switching the date setting also changes the date used to find a setup in the aud
 
 To restore the original display, turn both switches off. The [four combinations tested in Vela](CHANGELOG.md#qqq-daily-verification) show how each one affects this example.
 
-### Optional TradingView installation
+### TradingView installation
 
-1. Open [TD_3.pine](TD_3.pine) and copy its full contents into TradingView's Pine Editor.
-2. Save the script as **TD_3**.
-3. Add **TD_3** to the chart. It appears as **LZH4**.
-4. Save the chart layout. When editing an installed copy, use **Update on chart**.
+1. Copy the full contents of [TD_3_TradingView.pine](TD_3_TradingView.pine) into TradingView's Pine Editor. If **LZH4** already shows **RE10140**, open that instance's source and replace its contents.
+2. Save the script. Use **Update on chart** for an existing instance or **Add to chart** for a new one.
+3. Check that **LZH4** displays setup numbers without a runtime error. Leave both [Vela compatibility options](#luxalgo-vela-compatibility) off in TradingView.
+4. Save the chart layout.
 
 The full indicator title is **LZH_4- DeMark Time Indicator Independent Combo**.
 
