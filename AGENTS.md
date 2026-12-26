@@ -1,6 +1,6 @@
 # Pine Script testing
 
-Use [LuxAlgo Vela](https://vela.luxalgo.com/) for Pine Script testing and chart checks in this project. Use TradingView only if the user explicitly requests it. If Vela cannot run a check, report that limitation.
+Use [LuxAlgo Vela](https://vela.luxalgo.com/) for Pine Script testing and chart checks in this project. The read-only installation check below is a standing request for both platforms. All other TradingView use requires an explicit user request. If Vela cannot run a check, report that limitation.
 
 # TD_3 shared trading rules
 
@@ -19,3 +19,12 @@ Whenever trading logic changes in **either** script, apply the same rule change 
 Compare the shared rules and verify all three platform-specific implementations. For changes affecting live state, check repeated updates on the same candle, including C13 and overlapping counts. Historical agreement alone cannot verify live refresh behaviour. Report any checks you could not run.
 
 Keep each Pine file in the project root synchronized with its same-named copy in `TD_13_TV/`.
+
+## Verify installed LZH4 scripts against GitHub
+
+Whenever either Pine script changes, verify both installations before reporting the update complete. Repeat the check after any subsequent push or installation for that update.
+
+1. Confirm the GitHub commit that contains the update. Use that commit's `TD_3.pine` for Vela and `TD_3_TradingView.pine` for TradingView.
+2. Open the source directly from LZH4 on each chart. Confirm the editor shows the applied version with no unsaved script edits or pending chart update.
+3. Compare the full UTF-8 source byte for byte or by SHA-256. Normalise only CRLF to LF. Preserve all other whitespace, comments and the final newline.
+4. Report the commit SHA and each platform's result separately. Describe any mismatch. If the update is unpublished or the applied source cannot be confirmed, mark the affected check as unverified and explain why. This check alone does not authorise pushing, saving or reinstalling scripts.
