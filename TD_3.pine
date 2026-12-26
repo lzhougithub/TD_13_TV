@@ -33,8 +33,8 @@ bool SHOWORIGIN = input.bool(false, "Include setup date on Combo markers", group
 // Setup, signal and aggressive equations retain TD_2's historical references.
 var int buySetup = na
 var int sellSetup = na
-var float buyPlot = na
-var float sellPlot = na
+var float activeResistance = na
+var float activeSupport = na
 var bool isBuyPlotted = false
 var bool buySignal = false
 var bool isSellPlotted = false
@@ -62,8 +62,16 @@ float priorClose = close[9]
 bool buyComplete = buySetup == 9 and barstate.isconfirmed
 bool sellComplete = sellSetup == 9 and barstate.isconfirmed
 bool priorAnchor = (buyComplete and priorClose > setupHigh) or (sellComplete and priorClose < setupLow)
-buyPlot := buyComplete ? math.max(setupHigh, nz(priorClose, setupHigh)) : buyPlot[1]
-sellPlot := sellComplete ? math.min(setupLow, nz(priorClose, setupLow)) : sellPlot[1]
+float buyPlot = buyComplete ? math.max(setupHigh, nz(priorClose, setupHigh)) : activeResistance[1]
+float sellPlot = sellComplete ? math.min(setupLow, nz(priorClose, setupLow)) : activeSupport[1]
+
+// A close beyond TDST must be followed immediately by an open beyond it
+// and at least one tick farther from that open. A fresh Setup 9 takes priority.
+bool resistanceBroken = not buyComplete and not na(buyPlot) and close[1] > buyPlot and open > buyPlot and high >= open + syminfo.mintick
+bool supportBroken = not sellComplete and not na(sellPlot) and close[1] < sellPlot and open < sellPlot and low <= open - syminfo.mintick
+// Draw through the confirmation bar, then carry only unbroken levels forward.
+activeResistance := resistanceBroken ? na : buyPlot
+activeSupport := supportBroken ? na : sellPlot
 
 //Buy signal
 isBuyPlotted := nz(buySetup)==9?false:buySignal[1]==true or isBuyPlotted[1]==true?true:nz(buySetup[MAXSIGNALDELAY+1])==9?true:false // init
@@ -460,9 +468,9 @@ plot(sellCombo13Events, "Sell Combo C13 events", display=display.data_window)
 plotshape(buyCombo13ArrowY, title="Buy Combo C13 arrow", style=shape.arrowup, location=location.absolute, color=color.green, display=display.pane)
 plotshape(sellCombo13ArrowY, title="Sell Combo C13 arrow", style=shape.arrowdown, location=location.absolute, color=color.red, display=display.pane)
 
-// Include bar 9 even when its own high or low defines TDST.
-plotchar(buyComplete or buyPlot > high ? buyPlot : na, char='-', title='Resistance Line', size=size.tiny, location=location.absolute, color=color.red)
-plotchar(sellComplete or sellPlot < low ? sellPlot : na, char='-', title='Support Line', size=size.tiny, location=location.absolute, color=color.green)
+// Touches and failed breaks leave the dashed line continuous.
+plotchar(buyPlot, char='-', title='Resistance Line', size=size.tiny, location=location.absolute, color=color.red)
+plotchar(sellPlot, char='-', title='Support Line', size=size.tiny, location=location.absolute, color=color.green)
 
 //Plot Buy/Sell indicators
 //plotchar(buySignal,char='B',color=color.green,location=location.belowbar)

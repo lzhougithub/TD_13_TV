@@ -4,16 +4,34 @@
 
 ## Which file to use
 
-Both Pine v6 files appear as **LZH4** on the chart. Choose the file by platform and load one copy.
+Both Pine Script v6 files appear as **LZH4** on the chart. Load only the file for your platform. Using the TradingView file in Vela can cause a qualifying C13 to disappear during a live candle.
 
 | Platform | Pine source | Installation |
 | --- | --- | --- |
-| LuxAlgo Vela | [TD_3.pine](TD_3.pine) | [Use the original Vela version](#check-the-indicator-in-luxalgo-vela) |
-| TradingView | [TD_3_TradingView.pine](TD_3_TradingView.pine) | [Install the TradingView version](#tradingview-installation) |
+| LuxAlgo Vela | [TD_3.pine](TD_3.pine) | [Install in Vela](#check-the-indicator-in-luxalgo-vela) |
+| TradingView | [TD_3_TradingView.pine](TD_3_TradingView.pine) | [Install in TradingView](#tradingview-installation) |
 
-**25 December 2026** — TradingView reported **RE10140** because the original used **72 plot counts** against a limit of **64**. The TradingView version changes only how LZH4 draws [TDST support and resistance](#tdst-support-and-resistance) across a completed setup. It uses an estimated **56 plot counts**. Both files apply the same rules to the candles supplied by each platform. See the [plot-count breakdown](CHANGELOG.md#tradingview-plot-limit) and [SPY daily comparison](CHANGELOG.md#spy-daily-comparison).
+## Shared rules and platform differences
+
+Given the same candles and inputs, both scripts must produce the same Setup counts, regular and aggressive Countdowns, Combo counts, Buy/Sell signals and TDST levels. They share the rules for qualification, overlap, cancellation, expiry and [TDST confirmation, placement and termination](#tdst-support-and-resistance). Different price feeds can still produce [different counts](CHANGELOG.md#spy-daily-comparison).
+
+| Implementation | LuxAlgo Vela | TradingView |
+| --- | --- | --- |
+| TDST display | Nine separate `plotchar()` calls draw the optional preceding close and Setup bars 1–8. | One `plotchar()` at `offset=-9` and a temporary dashed `line.new()` keep the script within the [64-plot limit](CHANGELOG.md#tradingview-plot-limit). |
+| Live candle refresh | Restores the previous candle's Countdown and Combo state on every update and replaces provisional labels. | Relies on Pine's native rollback to restore state and drawings before each update. |
+| Calculation time | Keeps explicit snapshots so repeated updates cannot advance the same sequence twice. | Version 7 reuses event arrays, skips inactive sides, passes prices directly and scans for stacked markers only when multiple Countdown events occur. It retains full chart history. |
+
+**Why keep both files?** In a [live Vela comparison](CHANGELOG.md#live-c13-comparison-in-vela), the two engines agreed on the checked counts across 5,000 closed candles. On the open candle, the TradingView implementation lost qualifying Buy and Sell C13 events in Vela. The Vela implementation kept them visible and updated their prices.
+
+**Maintenance rule.** Apply any trading rule change to both files in the same task. Preserve the three differences above and check [live candle behaviour](#live-candles) whenever state handling changes. Follow [AGENTS.md](AGENTS.md) for testing and synchronisation.
+
+## Latest changes
+
+**26 December 2026** — Both scripts keep TDST lines visible through failed breaks and stop extending them after a [three-stage breakout](#when-the-line-ends). See the [QQQ daily checks](CHANGELOG.md#qqq-daily-breakout-checks). TradingView version 7 also reduces the risk of calculation timeouts. See the [delayed SPX and DJI checks](CHANGELOG.md#tradingview-calculation-time).
 
 ## Earlier changes
+
+**25 December 2026** — TradingView reported **RE10140** because the original used **72 plot counts** against a limit of **64**. The TradingView version uses a separate drawing method for [TDST support and resistance](#tdst-support-and-resistance) across a completed setup. It uses an estimated **56 plot counts**. Both files apply the same rules to the candles supplied by each platform. See the [plot-count breakdown](CHANGELOG.md#tradingview-plot-limit) and [SPY daily comparison](CHANGELOG.md#spy-daily-comparison).
 
 **19 December 2026** — [TDST support and resistance](#tdst-support-and-resistance) now use true lows and true highs. See the [SMH daily examples](CHANGELOG.md#smh-daily-tdst-checks) for the line prices and start dates.
 
@@ -30,7 +48,7 @@ Earlier examples cover the [DXY C13 on 30 November 2026](CHANGELOG.md#dxy-daily-
 
 ## TDST support and resistance
 
-LZH4 confirms a new TDST level **when Setup 9 closes**. A Buy Setup sets red resistance. A Sell Setup sets green support. Each level stays in effect until another setup of the same type completes. An unfinished or failed setup leaves both levels unchanged.
+LZH4 confirms a new TDST level **when Setup 9 closes**. A Buy Setup sets red resistance. A Sell Setup sets green support. Each level stays in effect until a confirmed breakout or a new Setup 9 of the same type. A new level takes priority over a break of the old level on the same bar.
 
 | Completed setup | Value for each candle | TDST level across bars 1–9 |
 | --- | --- | --- |
@@ -48,7 +66,16 @@ Once Setup 9 closes, LZH4 draws the line back to **Setup 1**. It extends the lin
 
 If the preceding close ties the extreme, the line begins at Setup 1. The earlier dashes appear retrospectively. For alerts and historical analysis, the earliest confirmation is the close of Setup 9.
 
-After Setup 9, LZH4 draws a red dash on candles whose high is below resistance and a green dash on candles whose low is above support. A touch or crossing hides the dash on that candle. The level can reappear on a later candle.
+### When the line ends
+
+All three conditions must occur on two consecutive chart bars. Measure the last step from the second bar's open using the symbol's minimum tick.
+
+| Level | First bar closes | Next bar opens | That same next bar trades |
+| --- | --- | --- | --- |
+| Red resistance | Above resistance | Above resistance | At least one tick above its open |
+| Green support | Below support | Below support | At least one tick below its open |
+
+A touch, an equal close or open, or a failed follow-through leaves the dashes continuous. Each close can start another attempt. The **confirmation bar gets the final dash**, even if it closes back inside the level. A later price recovery cannot restart the line. Support and resistance are independent, and their termination does not cancel a Countdown or Combo.
 
 ### SMH examples on daily candles
 
@@ -93,6 +120,8 @@ The highest count keeps its existing plot, Style settings and 13 arrow. Other di
 3. Use daily candles with the default settings. Compare DXY and ARKK with the [dated chart observations](CHANGELOG.md#daily-chart-checks). Use the same feed and load enough history to include both setups.
 
 ### LuxAlgo Vela compatibility
+
+These two settings control date and tooltip formatting. They cannot enable Vela's live candle handling in the TradingView file.
 
 Open **LZH4 → Inputs → LuxAlgo Vela compatibility**. The switches work independently. Leave both off in TradingView for exchange dates and standard multiline tooltips. In Vela, enable each option only if you see the corresponding issue. The script uses the selected settings on any platform.
 

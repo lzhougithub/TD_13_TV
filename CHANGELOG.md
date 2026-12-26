@@ -1,5 +1,55 @@
 # Changelog
 
+## Two LZH4 scripts with shared trading rules — 26 December 2026
+
+Use [TD_3.pine](TD_3.pine) in LuxAlgo Vela and [TD_3_TradingView.pine](TD_3_TradingView.pine) in TradingView. Both use Pine Script v6. Version 7 refers to the saved TradingView revision.
+
+[AGENTS.md](AGENTS.md) now requires trading rule changes in either file to be applied to both in the same task. The [platform comparison](README.md#shared-rules-and-platform-differences) identifies three implementation differences to preserve.
+
+1. **TDST display.** Keep Vela's separate dashes and TradingView's single offset plot with a temporary dashed line. Both confirm, start and end the same levels for identical candles and inputs.
+2. **Live candle refresh.** Keep Vela's explicit previous-candle snapshots and TradingView's native rollback. Test C13 and overlapping sequences across repeated updates to one candle.
+3. **TradingView performance.** Retain version 7's [calculation optimisations](#tradingview-calculation-time) without shortening chart history or suppressing signals.
+
+### Live C13 comparison in Vela
+
+A temporary copy of TradingView version 7 ran in Vela on Binance BTCUSDT, 15-minute candles. Across 5,000 closed bars, both engines agreed on the Buy and Sell Combo event totals for every bar (31 C10s and 16 C13s in all) and the highest regular Countdown marker in each direction. The comparison included 192 bars with multiple regular Countdown events. It did not compare every secondary label or tooltip.
+
+For the live checks, each engine started with its own copy of a test C12 and an overlapping C10. The starting counts were seeded. Prices came from live updates to the 16:00 UTC candle. Buy and Sell were tested separately, and all prices below still qualified for C13.
+
+| Test | First qualifying price | Later price on the same candle | TradingView version 7 running in Vela | Vela control |
+| --- | ---: | ---: | --- | --- |
+| Sell | 49,384.04 | 49,385.32 | C13 disappeared. The audit stayed at 49,384.04 and the overlapping count advanced to C12. | C13 tracked 49,385.32 and the overlap stayed at C11. |
+| Buy | 49,373.73 | 49,367.69 | C13 disappeared. The audit stayed at 49,373.73 and the overlapping count advanced to C12. | C13 tracked 49,367.69 and the overlap stayed at C11. |
+
+A separate Sell test with no overlap confirmed that both the C13 caption and arrow vanished. Vela carried the TradingView implementation's removal of the completed sequence into the next price update. The Vela control restored the preceding candle's state before recalculating. This is why the [live refresh check](README.md#live-candles) is necessary even when historical counts match.
+
+## TradingView calculation time
+
+On 26 December 2026, TradingView version 3 exceeded the plan's calculation limit on delayed S&P 500 daily candles. The Pine Profiler on the shorter monthly series showed repeated Combo state copies and Countdown marker scans. TradingView applies a [total execution limit across the dataset](https://www.tradingview.com/pine-script-docs/writing/limitations/#script-execution). Longer histories and more overlapping sequences can increase that cost.
+
+Version 7 of [TD_3_TradingView.pine](TD_3_TradingView.pine) uses Pine's [rollback of ordinary var objects](https://www.tradingview.com/pine-script-docs/language/execution-model/) for repeated ticks. It reuses separate event arrays, skips empty sides until their start bar, reads chart prices directly and stacks markers only for multiple Countdown events. Vela keeps its explicit snapshots. Neither version caps chart history. The trading rules, marker retention and TDST drawings are unchanged by this performance update.
+
+### Daily checks with version 7
+
+With inputs 30, 48 and 4, delayed SPX (`SP_DLY:SPX`) rendered after compilation and when revisited. TVC SPX, Spreadex SPX, SPY, AAPL and QQQ also rendered. Delayed DJI (`DJ_DLY:DJI`) timed out once, then rendered on a later attempt with the same script and settings. These checks do not establish a failure rate. A retry can help if a timeout recurs.
+
+The saved TradingView source matched the local file. Local checks compared the calculation rules with Vela and exercised the regular Countdown engines on 30,000 simulated updates. The US daily markets were closed during the TradingView checks. The [BTCUSDT live test](#live-c13-comparison-in-vela) ran separately in Vela.
+
+## TDST breakout termination — 26 December 2026
+
+Both platforms now apply the [three-stage rule](README.md#when-the-line-ends). A close through a level starts an attempt. The next bar must open beyond the level and move at least one tick farther from its open. LZH4 keeps the confirmation dash and clears the level for the next bar. The Setup 9 calculations, start dates and platform-specific drawing methods are unchanged.
+
+### QQQ daily breakout checks
+
+These checks use NASDAQ QQQ daily candles in Vela. Prices can differ between feeds.
+
+| Level | Earlier attempt | Confirming sequence | Last dash | First bar without the old level |
+| --- | --- | --- | --- | --- |
+| Green $706.80 from 21 May, confirmed 3 Jun | 5 Jun closed at $705.25 but 8 Jun opened at $717.81 | 10 Jun closed at $693.72. On 11 Jun the open was $699.29 and the low was $695.00. | 11 Jun 2026 | 12 Jun 2026 |
+| Red $724.32 from 15 Jul, confirmed 27 Jul | 12 Aug reached $727.24 but closed at $723.66 | 13 Aug closed at $732.04. On 14 Aug the open was $733.25 and the high was $734.39. | 14 Aug 2026 | 17 Aug 2026 |
+
+The 11 June close of $716.45 illustrates why a recovery during the confirmation bar does not undo its low. In TradingView, version 3 rendered on SPY daily and Spreadex SPX daily. The delayed SPX daily chart hit a calculation timeout both before and after the update. SPY also timed out once and rendered on retry.
+
 ## LZH4 for TradingView — 25 December 2026
 
 Added [TD_3_TradingView.pine](TD_3_TradingView.pine) as a separate TradingView version of [TD_3.pine at commit b80fd03](https://github.com/lzhougithub/TD_13_TV/blob/b80fd0377e689f0528aee97e9946a911c4ed8185/TD_3.pine). [TD_3.pine](TD_3.pine) remains unchanged for LuxAlgo Vela. Both files display **LZH4**. Follow the [installation guide](README.md#which-file-to-use) to select the right file.
@@ -17,7 +67,7 @@ TradingView stopped the original script with **runtime error RE10140**. It repor
 
 ### What changed in the drawing code
 
-The first 525 lines are identical in this release. Only the final TDST drawing block differs. The [level calculations](README.md#tdst-support-and-resistance), confirmation at the close of Setup 9, Setup counts, regular and aggressive Countdowns, Combo rules and inputs are unchanged.
+In the 25 December release, the first 525 lines were identical and only the final TDST drawing block differed. The [level calculations](README.md#tdst-support-and-resistance), confirmation at the close of Setup 9, Setup counts, regular and aggressive Countdowns, Combo rules and inputs were unchanged. The 26 December release also introduced differences in state handling and performance.
 
 1. When Setup 9 closes, the TradingView file records the bar index, price and colour. One `plotchar()` at `offset=-9` draws the preceding close immediately if it sets the level.
 2. On the next eight bars, the same plot places the dashes for Setup 1 through Setup 8 in order. Completed setups are at least nine bars apart, so each finishes drawing before the next can complete.
